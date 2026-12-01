@@ -1,0 +1,57 @@
+:root {
+  /* Identidade visual */
+  --cor-primaria: #159438;
+  --cor-primaria-hover: #087b27;
+  --cor-primaria-escura: #174d29;
+  --cor-destaque: #4bbcc2;
+
+  /* Superfícies */
+  --cor-fundo: #f0f1f0;
+  --cor-superficie: #ffffff;
+  --cor-superficie-alternativa: #eaf6ef;
+  --cor-cabecalho-painel: #e9ebea;
+
+  /* Textos e bordas */
+  --cor-texto: #173b25;
+  --cor-texto-secundario: #536557;
+  --cor-borda: #c9ceca;
+  --cor-texto-invertido: #ffffff;
+
+  /* Feedback */
+  --cor-sucesso: #206a3f;
+  --cor-erro: #92302b;
+  --cor-foco: #316fab;
+
+  /* Gradientes */
+  --gradiente-cabecalho: linear-gradient(
+    105deg,
+    #1aa33b 0%,
+    #27ad4c 43%,
+    #4bbcc2 100%
+  );
+
+  --gradiente-navegacao: linear-gradient(
+    90deg,
+    #087a22 0%,
+    #14922f 52%,
+    #0d8429 100%
+  );
+
+  --gradiente-autenticacao: linear-gradient(
+    135deg,
+    #64db86 0%,
+    #2ec45a 48%,
+    #169d3d 100%
+  );
+
+  /* Tipografia */
+  --fonte-principal: 'Segoe UI', Inter, Arial, sans-serif;
+
+  /* Bordas arredondadas */
+  --raio-controle: 2px;
+  --raio-painel: 3px;
+  --raio-autenticacao: 10px;
+
+  /* Sombras */
+  --sombra-cabecalho: 0 1px 4px rgba(16, 66, 34, 0.12);
+}

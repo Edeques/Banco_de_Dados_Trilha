@@ -1,0 +1,300 @@
+/* ==================================================
+   Crachá do perfil
+   ================================================== */
+
+.perfil-cracha {
+  --perfil-texto: #1d3d2b;
+  --perfil-texto-secundario: #5a7062;
+  --perfil-borda: #d7e4da;
+
+  display: flex;
+  flex-direction: column;
+
+  width: min(100%, 430px);
+  margin-inline: auto;
+
+  border-radius: 22px;
+
+  background: var(--cor-superficie);
+
+  box-shadow:
+    0 16px 36px rgba(22, 73, 43, 0.14);
+}
+
+
+/* ==================================================
+   Capa
+   ================================================== */
+
+.perfil-cracha__capa {
+  height: 88px;
+
+  border-radius: 22px 22px 0 0;
+
+  background: linear-gradient(
+    125deg,
+    #5ce68a 0%,
+    #27c966 58%,
+    #18ac50 100%
+  );
+}
+
+
+/* ==================================================
+   Identidade
+   ================================================== */
+
+.perfil-cracha__identidade {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+
+  gap: 6px;
+
+  margin-top: -34px;
+  padding: 0 24px;
+
+  text-align: center;
+}
+
+.perfil-cracha__avatar {
+  display: grid;
+  place-items: center;
+
+  width: 68px;
+  height: 68px;
+
+  border: 4px solid var(--cor-superficie);
+  border-radius: 50%;
+
+  background: #eef6f0;
+  color: #27543c;
+
+  box-shadow:
+    0 8px 18px rgba(18, 58, 35, 0.18);
+}
+
+.perfil-cracha__identidade h2 {
+  margin: 4px 0 0;
+
+  color: var(--perfil-texto);
+
+  font-size: 1.45rem;
+  font-weight: 780;
+  line-height: 1.2;
+}
+
+.perfil-cracha__curso {
+  color: var(--perfil-texto);
+
+  font-size: 1.07rem;
+  font-weight: 750;
+  line-height: 1.3;
+
+  overflow-wrap: anywhere;
+}
+
+
+/* ==================================================
+   Dados da conta
+   ================================================== */
+
+.perfil-cracha__conteudo {
+  display: grid;
+  gap: 14px;
+
+  padding: 22px;
+}
+
+.perfil-cracha__dados {
+  display: grid;
+  gap: 12px;
+
+  margin: 0;
+}
+
+.perfil-cracha__linha {
+  display: grid;
+  gap: 6px;
+
+  padding-bottom: 12px;
+
+  border-bottom: 1px solid var(--perfil-borda);
+}
+
+.perfil-cracha__linha:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.perfil-cracha__linha dt {
+  color: var(--perfil-texto-secundario);
+
+  font-size: 0.73rem;
+  font-weight: 700;
+}
+
+.perfil-cracha__linha dd {
+  margin: 0;
+
+  color: var(--perfil-texto);
+
+  font-size: 0.96rem;
+  font-weight: 700;
+  line-height: 1.45;
+
+  overflow-wrap: anywhere;
+}
+
+
+/* ==================================================
+   Resumo da coordenação
+   ================================================== */
+
+.perfil-cracha__resumo {
+  display: grid;
+  gap: 10px;
+
+  padding-top: 14px;
+
+  border-top: 1px solid var(--perfil-borda);
+}
+
+.perfil-cracha__resumo h3 {
+  color: var(--perfil-texto);
+
+  font-size: 0.85rem;
+  font-weight: 780;
+}
+
+
+/* Indicadores das matrizes */
+
+.perfil-indicadores-matrizes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+
+  gap: 8px;
+}
+
+.perfil-indicador {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  gap: 5px;
+
+  min-width: 0;
+  padding: 12px 4px;
+
+  border: 1px solid;
+  border-left-width: 4px;
+  border-radius: 10px;
+
+  text-align: center;
+}
+
+.perfil-indicador svg {
+  width: 25px;
+  height: 25px;
+}
+
+.perfil-indicador strong {
+  font-size: 1.16rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.perfil-indicador span {
+  font-size: 0.70rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+
+/* Matriz vigente */
+
+.perfil-indicador--vigente {
+  background: #f4fff8;
+
+  border-color: #cae7d4;
+  border-left-color: #188340;
+
+  color: #156b39;
+}
+
+
+/* Matriz em rascunho */
+
+.perfil-indicador--rascunho {
+  background: #fffcf4;
+
+  border-color: #f1dfb3;
+  border-left-color: #d69a25;
+
+  color: #805716;
+}
+
+
+/* Matriz arquivada */
+
+.perfil-indicador--arquivada {
+  background: #f0f2f4;
+
+  border-color: #d7dbe0;
+  border-left-color: #89939b;
+
+  color: #4b5660;
+}
+
+
+/* ==================================================
+   Carregamento e recuperação
+   ================================================== */
+
+.perfil-cracha__estado {
+  color: var(--perfil-texto-secundario);
+
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.perfil-cracha [role="alert"] {
+  color: var(--cor-erro);
+}
+
+.perfil-cracha__tentar-novamente {
+  justify-self: start;
+}
+
+
+/* ==================================================
+   Responsividade
+   ================================================== */
+
+@media (max-width: 560px) {
+
+  .perfil-cracha__conteudo {
+    padding: 18px 16px;
+  }
+
+  .perfil-cracha__identidade {
+    padding-inline: 16px;
+  }
+}
+
+@media (max-width: 400px) {
+
+  .perfil-indicadores-matrizes {
+    gap: 5px;
+  }
+
+  .perfil-indicador {
+    padding: 9px 2px;
+  }
+
+  .perfil-indicador span {
+    font-size: 0.64rem;
+  }
+}

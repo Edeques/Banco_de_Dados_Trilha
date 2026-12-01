@@ -1,0 +1,249 @@
+import {
+  requisitarAutenticado,
+} from '../autenticacao/sessao';
+
+import type {
+  PlanejamentoApi,
+  DetalhePlanejamentoApi,
+  SemestrePlanejamentoApi,
+  ItemPlanejamentoApi,
+  DadosCriacaoPlanejamento,
+  DadosEdicaoPlanejamento,
+  DadosCriacaoSemestre,
+  DadosEdicaoSemestre,
+  DadosCriacaoItemPlanejamento,
+  DadosMovimentacaoItemPlanejamento,
+  DadosReordenacaoItens,
+} from './tipos';
+
+
+const ROTA_PLANEJAMENTOS =
+  '/me/planejamentos/';
+
+
+interface RespostaLista<T> {
+  resultados: T[];
+}
+
+
+// Caminhos dos recursos
+
+function rotaPlanejamento(
+  idPlanejamento: number
+): string {
+
+  return `${ROTA_PLANEJAMENTOS}${idPlanejamento}/`;
+}
+
+
+function rotaSemestres(
+  idPlanejamento: number
+): string {
+
+  return `${rotaPlanejamento(idPlanejamento)}semestres/`;
+}
+
+
+function rotaItens(
+  idPlanejamento: number
+): string {
+
+  return `${rotaPlanejamento(idPlanejamento)}disciplinas/`;
+}
+
+
+// Operações de planejamentos
+
+export async function consultarPlanejamentos(
+  signal?: AbortSignal
+): Promise<PlanejamentoApi[]> {
+
+  const resposta = await requisitarAutenticado<
+    RespostaLista<PlanejamentoApi>
+  >(
+    ROTA_PLANEJAMENTOS,
+    { signal }
+  );
+
+  return resposta.resultados;
+}
+
+
+export function consultarPlanejamento(
+  idPlanejamento: number,
+  signal?: AbortSignal
+): Promise<DetalhePlanejamentoApi> {
+
+  return requisitarAutenticado<DetalhePlanejamentoApi>(
+    rotaPlanejamento(idPlanejamento),
+    { signal }
+  );
+}
+
+
+export function criarPlanejamento(
+  dados: DadosCriacaoPlanejamento
+): Promise<PlanejamentoApi> {
+
+  return requisitarAutenticado<PlanejamentoApi>(
+    ROTA_PLANEJAMENTOS,
+    {
+      metodo: 'POST',
+      dados,
+    }
+  );
+}
+
+
+export function editarPlanejamento(
+  idPlanejamento: number,
+  dados: DadosEdicaoPlanejamento
+): Promise<PlanejamentoApi> {
+
+  return requisitarAutenticado<PlanejamentoApi>(
+    rotaPlanejamento(idPlanejamento),
+    {
+      metodo: 'PATCH',
+      dados,
+    }
+  );
+}
+
+
+export function excluirPlanejamento(
+  idPlanejamento: number
+): Promise<void> {
+
+  return requisitarAutenticado<void>(
+    rotaPlanejamento(idPlanejamento),
+    {
+      metodo: 'DELETE',
+    }
+  );
+}
+
+
+// Operações de semestres
+
+export function criarSemestre(
+  idPlanejamento: number,
+  dados: DadosCriacaoSemestre
+): Promise<SemestrePlanejamentoApi> {
+
+  return requisitarAutenticado<SemestrePlanejamentoApi>(
+    rotaSemestres(idPlanejamento),
+    {
+      metodo: 'POST',
+      dados,
+    }
+  );
+}
+
+
+export function editarSemestre(
+  idPlanejamento: number,
+  idSemestre: number,
+  dados: DadosEdicaoSemestre
+): Promise<SemestrePlanejamentoApi> {
+
+  return requisitarAutenticado<SemestrePlanejamentoApi>(
+    `${rotaSemestres(idPlanejamento)}${idSemestre}/`,
+    {
+      metodo: 'PATCH',
+      dados,
+    }
+  );
+}
+
+
+export function excluirSemestre(
+  idPlanejamento: number,
+  idSemestre: number
+): Promise<void> {
+
+  return requisitarAutenticado<void>(
+    `${rotaSemestres(idPlanejamento)}${idSemestre}/`,
+    {
+      metodo: 'DELETE',
+    }
+  );
+}
+
+
+// Operações de disciplinas
+
+export async function consultarItensPlanejamento(
+  idPlanejamento: number,
+  signal?: AbortSignal
+): Promise<ItemPlanejamentoApi[]> {
+
+  const resposta = await requisitarAutenticado<
+    RespostaLista<ItemPlanejamentoApi>
+  >(
+    rotaItens(idPlanejamento),
+    { signal }
+  );
+
+  return resposta.resultados;
+}
+
+
+export function adicionarItemPlanejamento(
+  idPlanejamento: number,
+  dados: DadosCriacaoItemPlanejamento
+): Promise<ItemPlanejamentoApi> {
+
+  return requisitarAutenticado<ItemPlanejamentoApi>(
+    rotaItens(idPlanejamento),
+    {
+      metodo: 'POST',
+      dados,
+    }
+  );
+}
+
+
+export function movimentarItemPlanejamento(
+  idPlanejamento: number,
+  idItemPlanejamento: number,
+  dados: DadosMovimentacaoItemPlanejamento
+): Promise<ItemPlanejamentoApi> {
+
+  return requisitarAutenticado<ItemPlanejamentoApi>(
+    `${rotaItens(idPlanejamento)}${idItemPlanejamento}/`,
+    {
+      metodo: 'PATCH',
+      dados,
+    }
+  );
+}
+
+
+export function excluirItemPlanejamento(
+  idPlanejamento: number,
+  idItemPlanejamento: number
+): Promise<void> {
+
+  return requisitarAutenticado<void>(
+    `${rotaItens(idPlanejamento)}${idItemPlanejamento}/`,
+    {
+      metodo: 'DELETE',
+    }
+  );
+}
+
+
+export function reordenarItensSemestre(
+  idPlanejamento: number,
+  idSemestre: number,
+  dados: DadosReordenacaoItens
+): Promise<SemestrePlanejamentoApi> {
+
+  return requisitarAutenticado<SemestrePlanejamentoApi>(
+    `${rotaSemestres(idPlanejamento)}${idSemestre}/ordenacao/`,
+    {
+      metodo: 'PUT',
+      dados,
+    }
+  );
+}

@@ -1,0 +1,517 @@
+/* ==================================================
+   Tela de planejamentos
+   ================================================== */
+
+.tela-planejamentos {
+  display: grid;
+  gap: 20px;
+
+  min-width: 0;
+}
+
+
+.planejamentos-cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+
+.planejamentos-cabecalho__titulo {
+  display: grid;
+  gap: 5px;
+}
+
+
+.planejamentos-cabecalho .titulo-pagina {
+  margin: 0;
+}
+
+
+.planejamentos-contador {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  color: #326c46;
+
+  font-size: 0.9rem;
+  font-weight: 750;
+}
+
+
+.planejamentos-contador::before {
+  content: '';
+
+  width: 7px;
+  height: 7px;
+
+  flex-shrink: 0;
+
+  border-radius: 50%;
+
+  background: var(--cor-primaria);
+}
+
+
+/* ==================================================
+   Lista de planejamentos
+   ================================================== */
+
+.planejamentos-lista {
+  display: grid;
+
+  grid-template-columns:
+    repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+
+  gap: 16px;
+
+  align-items: stretch;
+}
+
+
+/* ==================================================
+   Cartão de planejamento
+   ================================================== */
+
+.cartao-planejamento {
+  position: relative;
+
+  display: flex;
+  flex-direction: column;
+
+  gap: 18px;
+
+  min-width: 0;
+
+  padding: 20px;
+
+  overflow: hidden;
+
+  border: 1px solid #d2e1d5;
+  border-radius: 13px;
+
+  background: var(--cor-superficie);
+
+  box-shadow:
+    0 3px 13px rgba(19, 70, 37, 0.06);
+}
+
+
+.cartao-planejamento__identidade {
+  position: relative;
+  z-index: 1;
+
+  display: grid;
+  gap: 8px;
+
+  min-width: 0;
+}
+
+
+.cartao-planejamento__icone {
+  width: 26px;
+  height: 26px;
+
+  color: var(--cor-primaria-escura);
+}
+
+
+.cartao-planejamento__identidade h2 {
+  color: var(--cor-texto);
+
+  font-size: 1.06rem;
+  font-weight: 750;
+  line-height: 1.35;
+
+  overflow-wrap: anywhere;
+}
+
+
+.cartao-planejamento__data {
+  color: var(--cor-texto-secundario);
+
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+
+
+/* Elementos decorativos */
+
+.cartao-planejamento__arte {
+  position: absolute;
+
+  top: -34px;
+  right: -24px;
+
+  width: 105px;
+  height: 105px;
+
+  border-radius: 50%;
+
+  background: #eaf6ef;
+
+  pointer-events: none;
+}
+
+
+.cartao-planejamento__arte span {
+  position: absolute;
+
+  border-radius: 50%;
+}
+
+
+.cartao-planejamento__arte span:nth-child(1) {
+  inset: 12px;
+
+  border: 1px solid #bedfc7;
+}
+
+
+.cartao-planejamento__arte span:nth-child(2) {
+  inset: 27px;
+
+  background: #d4eddb;
+}
+
+
+.cartao-planejamento__arte span:nth-child(3) {
+  bottom: 17px;
+  left: 5px;
+
+  width: 9px;
+  height: 9px;
+
+  background: #66b580;
+}
+
+
+/* ==================================================
+   Informações da matriz
+   ================================================== */
+
+.cartao-planejamento__matriz {
+  display: grid;
+  gap: 7px;
+
+  margin-top: auto;
+  padding-top: 14px;
+
+  border-top: 1px solid #dce8df;
+}
+
+
+.cartao-planejamento__rotulo {
+  color: var(--cor-texto-secundario);
+
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+
+
+.cartao-planejamento__matriz strong {
+  color: var(--cor-texto);
+
+  font-size: 0.88rem;
+  font-weight: 650;
+  line-height: 1.4;
+
+  overflow-wrap: anywhere;
+}
+
+
+.cartao-planejamento__detalhes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+
+  gap: 8px;
+
+  color: var(--cor-texto-secundario);
+
+  font-size: 0.74rem;
+}
+
+
+.cartao-planejamento__situacao {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+
+  font-weight: 650;
+}
+
+
+.cartao-planejamento__situacao::before {
+  content: '';
+
+  width: 6px;
+  height: 6px;
+
+  border-radius: 50%;
+
+  background: currentColor;
+}
+
+
+.cartao-planejamento__situacao--vigente {
+  color: var(--cor-sucesso);
+}
+
+
+.cartao-planejamento__situacao--arquivada {
+  color: #4b5660;
+}
+
+
+.cartao-planejamento__situacao--rascunho {
+  color: #805716;
+}
+
+
+/* ==================================================
+   Estados da listagem
+   ================================================== */
+
+.planejamentos-estado {
+  display: flex;
+  flex-direction: column;
+
+  align-items: center;
+  justify-content: center;
+
+  gap: 12px;
+
+  min-height: 230px;
+  padding: 30px 20px;
+
+  border: 1px dashed #b8cdbd;
+  border-radius: 13px;
+
+  background: var(--cor-superficie);
+
+  text-align: center;
+}
+
+
+.planejamentos-estado h2 {
+  color: var(--cor-texto);
+
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+
+.planejamentos-estado p {
+  color: var(--cor-texto-secundario);
+
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+
+.planejamentos-estado .botao {
+  margin-top: 4px;
+}
+
+
+.planejamentos-vazio__simbolo {
+  display: grid;
+  place-items: center;
+
+  width: 48px;
+  height: 48px;
+
+  border: 1px solid #c9e2ce;
+  border-radius: 12px;
+
+  background: var(--cor-superficie-alternativa);
+  color: var(--cor-primaria-escura);
+
+  font-size: 1.6rem;
+  font-weight: 500;
+}
+
+
+/* Indicador de carregamento */
+
+.planejamentos-carregamento {
+  width: 26px;
+  height: 26px;
+
+  border: 3px solid #dce8df;
+  border-top-color: var(--cor-primaria-escura);
+
+  border-radius: 50%;
+
+  animation:
+    planejamentos-girar 800ms linear infinite;
+}
+
+
+@keyframes planejamentos-girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+
+/* ==================================================
+   Responsividade
+   ================================================== */
+
+@media (max-width: 640px) {
+
+  .tela-planejamentos {
+    gap: 16px;
+  }
+
+  .planejamentos-lista {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .cartao-planejamento {
+    padding: 16px;
+  }
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+
+  .planejamentos-carregamento {
+    animation: none;
+  }
+}
+
+
+
+/* ==================================================
+   Ações dos cartões
+   ================================================== */
+
+.cartao-planejamento__acoes {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+
+  padding-top: 12px;
+
+  border-top: 1px solid #dce8df;
+}
+
+
+.planejamento-botao-icone {
+  flex-shrink: 0;
+
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+
+  padding: 0;
+
+  border-radius: 7px;
+}
+
+
+.planejamento-botao-icone svg {
+  width: 18px;
+  height: 18px;
+}
+
+
+.planejamento-botao-icone--excluir {
+  color: var(--cor-erro);
+
+  border-color: #e4cecb;
+}
+
+
+.planejamento-botao-icone--excluir:not(:disabled):hover {
+  color: #a52f29;
+
+  border-color: #cf817b;
+  background: #fff0ee;
+}
+
+
+/* ==================================================
+   Mensagem de matriz indisponível
+   ================================================== */
+
+.planejamentos-sem-matrizes {
+  padding: 12px 15px;
+
+  border: 1px solid var(--cor-borda);
+  border-radius: 7px;
+
+  background: var(--cor-superficie);
+  color: var(--cor-texto-secundario);
+
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+
+/* ==================================================
+   Formulário de criação
+   ================================================== */
+
+.planejamentos-formulario {
+  display: grid;
+  gap: 16px;
+}
+
+
+/* ==================================================
+   Confirmação de exclusão
+   ================================================== */
+
+.planejamento-confirmacao {
+  display: grid;
+  gap: 14px;
+}
+
+
+.planejamento-confirmacao p {
+  font-size: 0.9rem;
+  line-height: 1.5;
+
+  overflow-wrap: anywhere;
+}
+
+
+.planejamento-confirmacao__aviso {
+  color: var(--cor-texto-secundario);
+}
+
+
+.planejamento-botao-excluir {
+  color: #ffffff;
+
+  border-color: #b93f37;
+  background: #b93f37;
+}
+
+
+.planejamento-botao-excluir:not(:disabled):hover {
+  border-color: #92302b;
+  background: #92302b;
+}
+
+
+/* ==================================================
+   Responsividade
+   ================================================== */
+
+@media (max-width: 480px) {
+
+  .planejamentos-cabecalho > .botao {
+    width: 100%;
+  }
+}

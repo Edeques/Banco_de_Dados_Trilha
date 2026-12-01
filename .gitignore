@@ -1,6 +1,29 @@
-# Ignorar dados sensíveis e caches do Python
+# Variáveis de ambiente
 .env
+.env.*
+!.env.example
+
+# Ambientes virtuais
+.venv/
+venv/
+
+# Python
 __pycache__/
 *.pyc
+*.pyo
+
+# Django
 db.sqlite3
+
+# Editores
 .vscode/
+.idea/
+
+# Testes
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Frontend
+node_modules/
+dist/
