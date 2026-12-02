@@ -9,7 +9,6 @@ import {
 } from '../../../componentes/Botao';
 
 import {
-  consultarDisciplinasMatriz,
   type MatrizApi,
   type MatrizDisciplinaApi,
 } from '../../../dados/repositorioCatalogo';
@@ -19,6 +18,7 @@ import {
 } from '../../../infraestrutura/api';
 
 import {
+  consultarDadosEditor,
   consultarPlanejamento,
   criarSemestre,
   excluirSemestre,
@@ -128,6 +128,7 @@ export function EditorPlanejamento({
 
   const idPlanejamento =
     planejamento.id_planejamento;
+  const idMatrizDaListagem = planejamento.id_matriz;
 
 
   useEffect(() => {
@@ -139,18 +140,12 @@ export function EditorPlanejamento({
 
       try {
 
-        const detalhe =
-          await consultarPlanejamento(
-            idPlanejamento,
-            controlador.signal
-          );
-
-
-        const catalogo =
-          await consultarDisciplinasMatriz(
-            detalhe.id_matriz,
-            controlador.signal
-          );
+        const dados = await consultarDadosEditor(
+          idPlanejamento,
+          idMatrizDaListagem,
+          controlador.signal,
+          { ignorarCache: tentativa > 0 }
+        );
 
 
         if (controlador.signal.aborted) {
@@ -160,8 +155,7 @@ export function EditorPlanejamento({
 
         definirEstado({
           situacao: 'sucesso',
-          planejamento: detalhe,
-          catalogo,
+          ...dados,
         });
 
       } catch (erro) {
@@ -195,6 +189,7 @@ export function EditorPlanejamento({
 
   }, [
     idPlanejamento,
+    idMatrizDaListagem,
     tentativa,
   ]);
 

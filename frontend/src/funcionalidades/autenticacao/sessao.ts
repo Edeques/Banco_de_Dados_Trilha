@@ -51,6 +51,12 @@ export function obterEstadoSessao(): EstadoSessao {
   return estado;
 }
 
+export function obterIdentidadeSessao(): string | null {
+  return estado.situacao === 'autenticado'
+    ? `${geracao}:${estado.perfil.id_usuario}`
+    : null;
+}
+
 
 export function observarSessao(
   ouvinte: () => void

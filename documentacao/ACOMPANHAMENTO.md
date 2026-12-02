@@ -30,14 +30,16 @@ Status: Em desenvolvimento.
 - 3.8.6.6 — Catálogo, inclusão e remoção de disciplinas.
 - 3.8.6.7 — Movimentação e reordenação de disciplinas.
 - 3.8.6.8 — Integração e testes funcionais (aprovada após revisão independente e testes no navegador).
+- 3.8.7.1 — Revisão visual e de UX das telas iniciais, incluindo a correção complementar baseada nos estilos do protótipo.
+- 3.8.7.2.1 — Diagnóstico técnico de desempenho. Aprovadas as prioridades de paralelização, reaproveitamento de consultas e redução de requisições após escritas.
 
 ### Etapas implementadas e aguardando aceitação
 
-- 3.8.7.1 — Revisão visual e de UX das telas iniciais. Correção complementar baseada nos estilos do protótipo: hover em gradiente, aparência preservada durante o envio, indicadores de consulta e mensagens orientativas. Aguardando nova aceitação visual e funcional.
+- 3.8.7.2.2 — Otimização das consultas. Detalhe e catálogo abrem em paralelo. Cursos, matrizes e catálogos usam cache em memória por 60 segundos, com separação entre dados públicos e privados e invalidação dos vínculos privados na exclusão de planejamentos. As leituras de verificação após escritas foram preservadas.
 
 ### Etapas restantes
 
-- 3.8.7.2 — Diagnóstico e otimização de desempenho (medições iniciais: criação de semestre 2,68 s; inclusão 2,80 s; movimentação 2,89 s, somando escrita e consulta).
+- 3.8.7.2 — Demais otimizações de desempenho. Medições iniciais somando escrita e consulta: criação de semestre 2,68 s, inclusão 2,80 s e movimentação 2,89 s.
 - 3.8.7.3 — Revisão visual da listagem de planejamentos.
 - 3.8.7.4 — Revisão visual do editor e catálogo.
 - 3.8.7.5 — Zoom, tela cheia e responsividade.
@@ -69,7 +71,14 @@ Status: Em desenvolvimento.
 - TypeScript verificado e 18 testes Node aprovados (12 anteriores e 6 de mensagens de acesso).
 - Teste auxiliar em Chromium com API simulada: hover, loading, cadastro, perfil e fechamento de diálogo aprovados nos cenários executados.
 - Build Vite real pendente no Windows: dependência nativa do Rollup para Linux ausente no ambiente de revisão.
-- Aceitação visual e funcional com o backend real pendente.
+- Etapa aprovada pelo responsável.
+
+### Validação local — 3.8.7.2.2
+
+- `npm run verificar` passou.
+- `npm run testar` passou com 32 testes, incluindo os 18 anteriores.
+- `npm run build` passou com 66 módulos transformados, com saída em pasta temporária.
+- Medições no navegador e aceitação funcional pendentes.
 
 ### Decisões e pendências
 

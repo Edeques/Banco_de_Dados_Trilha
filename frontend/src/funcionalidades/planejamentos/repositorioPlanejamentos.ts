@@ -1,6 +1,12 @@
 import {
+  obterIdentidadeSessao,
   requisitarAutenticado,
 } from '../autenticacao/sessao';
+
+import {
+  consultarDisciplinasMatriz,
+  invalidarVinculosDeMatrizes,
+} from '../../dados/repositorioCatalogo';
 
 import type {
   PlanejamentoApi,
@@ -80,6 +86,40 @@ export function consultarPlanejamento(
   );
 }
 
+export async function consultarDadosEditor(
+  idPlanejamento: number,
+  idMatrizDaListagem: number,
+  signal: AbortSignal,
+  { ignorarCache = false } = {}
+) {
+  const controladorCatalogo = new AbortController();
+  const sinalCatalogo = AbortSignal.any([signal, controladorCatalogo.signal]);
+  const detalhePendente = consultarPlanejamento(idPlanejamento, signal);
+  const catalogoPendente = consultarDisciplinasMatriz(idMatrizDaListagem, sinalCatalogo, { ignorarCache })
+    .then(catalogo => ({ catalogo }), (erro: unknown) => ({ erro }));
+
+  try {
+    const planejamento = await detalhePendente;
+    signal.throwIfAborted();
+
+    if (planejamento.id_matriz !== idMatrizDaListagem) {
+      controladorCatalogo.abort();
+      const catalogo = await consultarDisciplinasMatriz(planejamento.id_matriz, signal, { ignorarCache });
+      signal.throwIfAborted();
+      return { planejamento, catalogo };
+    }
+
+    const resposta = await catalogoPendente;
+    signal.throwIfAborted();
+    if ('erro' in resposta) {
+      throw resposta.erro;
+    }
+    return { planejamento, catalogo: resposta.catalogo };
+  } finally {
+    controladorCatalogo.abort();
+  }
+}
+
 
 export function criarPlanejamento(
   dados: DadosCriacaoPlanejamento
@@ -110,16 +150,19 @@ export function editarPlanejamento(
 }
 
 
-export function excluirPlanejamento(
+export async function excluirPlanejamento(
   idPlanejamento: number
 ): Promise<void> {
 
-  return requisitarAutenticado<void>(
-    rotaPlanejamento(idPlanejamento),
-    {
-      metodo: 'DELETE',
+  const identidade = obterIdentidadeSessao();
+  try {
+    await requisitarAutenticado<void>(rotaPlanejamento(idPlanejamento), { metodo: 'DELETE' });
+  } finally {
+    // Uma resposta perdida também pode ter removido o último vínculo com uma matriz arquivada.
+    if (identidade !== null && identidade === obterIdentidadeSessao()) {
+      invalidarVinculosDeMatrizes();
     }
-  );
+  }
 }
 
 

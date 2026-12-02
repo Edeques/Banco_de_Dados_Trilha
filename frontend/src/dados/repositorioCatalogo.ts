@@ -1,6 +1,9 @@
 import { consultarApi } from '../infraestrutura/api';
+import { CacheConsultas } from '../infraestrutura/cacheConsultas';
 
 import {
+  observarSessao,
+  obterIdentidadeSessao,
   requisitarAutenticado,
 } from '../funcionalidades/autenticacao/sessao';
 
@@ -40,17 +43,43 @@ interface RespostaLista<T> {
   resultados: T[];
 }
 
+const cursosPublicos = new CacheConsultas<CursoApi[]>();
+const matrizesPublicas = new CacheConsultas<MatrizApi[]>();
+const matrizesPrivadas = new CacheConsultas<MatrizApi[]>();
+const catalogosPrivados = new CacheConsultas<MatrizDisciplinaApi[]>();
+
+let identidadeCache = obterIdentidadeSessao();
+
+observarSessao(() => {
+  const identidade = obterIdentidadeSessao();
+  if (identidade !== identidadeCache) {
+    identidadeCache = identidade;
+    invalidarVinculosDeMatrizes();
+  }
+});
+
+export function invalidarVinculosDeMatrizes(): void {
+  matrizesPrivadas.invalidar();
+  catalogosPrivados.invalidar();
+}
+
+function chavePrivada(idRecurso: number): string {
+  const identidade = obterIdentidadeSessao();
+  if (identidade === null) {
+    throw new Error('É necessário estar autenticado.');
+  }
+  return `${identidade}:${idRecurso}`;
+}
+
 
 export async function consultarCursos(
   signal?: AbortSignal
 ): Promise<CursoApi[]> {
 
-  const resposta = await consultarApi<RespostaLista<CursoApi>>(
-    '/cursos/',
-    signal
-  );
-
-  return resposta.resultados;
+  return cursosPublicos.consultar('/cursos/', async sinal => {
+    const resposta = await consultarApi<RespostaLista<CursoApi>>('/cursos/', sinal);
+    return resposta.resultados;
+  }, signal);
 }
 
 
@@ -59,16 +88,13 @@ export async function consultarMatrizesVigentes(
   signal?: AbortSignal
 ): Promise<MatrizApi[]> {
 
-  const resposta = await consultarApi<RespostaLista<MatrizApi>>(
-    `/matrizes/?id_curso=${idCurso}`,
-    signal
-  );
-
-  return resposta.resultados.filter(
-    matriz =>
-      matriz.id_curso === idCurso &&
-      matriz.status === 'VIGENTE'
-  );
+  const rota = `/matrizes/?id_curso=${idCurso}`;
+  return matrizesPublicas.consultar(rota, async sinal => {
+    const resposta = await consultarApi<RespostaLista<MatrizApi>>(rota, sinal);
+    return resposta.resultados.filter(
+      matriz => matriz.id_curso === idCurso && matriz.status === 'VIGENTE'
+    );
+  }, signal);
 }
 
 
@@ -79,29 +105,28 @@ export async function consultarMatrizesDoUsuario(
   signal?: AbortSignal
 ): Promise<MatrizApi[]> {
 
-  const resposta = await requisitarAutenticado<
-    RespostaLista<MatrizApi>
-  >(
-    `/matrizes/?id_curso=${idCurso}`,
-    { signal }
-  );
-
-  return resposta.resultados;
+  return matrizesPrivadas.consultar(chavePrivada(idCurso), async sinal => {
+    const resposta = await requisitarAutenticado<RespostaLista<MatrizApi>>(
+      `/matrizes/?id_curso=${idCurso}`, { signal: sinal }
+    );
+    return resposta.resultados;
+  }, signal);
 }
 
 
 
 export async function consultarDisciplinasMatriz(
   idMatriz: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  { ignorarCache = false } = {}
 ): Promise<MatrizDisciplinaApi[]> {
 
-  const resposta = await requisitarAutenticado<
-    RespostaLista<MatrizDisciplinaApi>
-  >(
-    `/matrizes/${idMatriz}/disciplinas/`,
-    { signal }
-  );
+  async function carregar(sinal?: AbortSignal) {
+    const resposta = await requisitarAutenticado<RespostaLista<MatrizDisciplinaApi>>(
+      `/matrizes/${idMatriz}/disciplinas/`, { signal: sinal }
+    );
+    return resposta.resultados;
+  }
 
-  return resposta.resultados;
+  return ignorarCache ? carregar(signal) : catalogosPrivados.consultar(chavePrivada(idMatriz), carregar, signal);
 }
