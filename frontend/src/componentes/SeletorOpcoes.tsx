@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 
 export interface OpcaoSelecao {
@@ -16,6 +16,8 @@ interface PropriedadesSeletor {
   aoSelecionar: (id: number) => void;
   placeholder: string;
   desabilitado?: boolean;
+  carregando?: boolean;
+  acao?: ReactNode;
 }
 
 
@@ -27,6 +29,8 @@ export function SeletorOpcoes({
   aoSelecionar,
   placeholder,
   desabilitado = false,
+  carregando = false,
+  acao,
 }: PropriedadesSeletor) {
 
   const detalhes = useRef<HTMLDetailsElement>(null);
@@ -89,24 +93,34 @@ export function SeletorOpcoes({
   return (
     <div className="seletor-opcoes">
 
-      <span
-        id={`${id}-rotulo`}
-        className="seletor-opcoes__rotulo"
-      >
-        {rotulo}
+      <div className="seletor-opcoes__cabecalho">
+        <span id={`${id}-rotulo`} className="seletor-opcoes__rotulo">
+          {rotulo}
+        </span>
+        {acao}
+      </div>
+
+      <span className="somente-leitor" role="status">
+        {carregando || acao ? placeholder : ''}
       </span>
 
-      {desabilitado ? (
+      {desabilitado || carregando ? (
 
         <button
           id={id}
           type="button"
           className="seletor-opcoes__controle"
+          aria-label={`${rotulo}: ${opcaoSelecionada?.nome ?? placeholder}`}
+          data-carregando={carregando || undefined}
           disabled
         >
           <span>{opcaoSelecionada?.nome ?? placeholder}</span>
 
-          <span aria-hidden="true">⌄</span>
+          {carregando ? (
+            <span className="indicador-carregamento" aria-hidden="true" />
+          ) : (
+            <span aria-hidden="true">⌄</span>
+          )}
         </button>
 
       ) : (

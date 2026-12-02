@@ -111,7 +111,7 @@ export function sair(): void {
       situacao: 'anonimo',
 
       mensagem:
-        'Não foi possível limpar o armazenamento da sessão. Feche esta aba.',
+        'Não foi possível encerrar a sessão por completo. Feche esta aba.',
     });
   }
 }
@@ -312,7 +312,7 @@ export function restaurarSessao(): Promise<void> {
         situacao: 'erro',
 
         mensagem:
-          'Não foi possível recuperar a sessão. Tente novamente.',
+          'Não foi possível verificar sua sessão. Tente novamente ou encerre a sessão.',
       });
     }
   })();

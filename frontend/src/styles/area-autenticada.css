@@ -332,32 +332,6 @@
 
 
 /* ==================================================
-   Atalho de acessibilidade
-   ================================================== */
-
-.atalho-conteudo {
-  position: absolute;
-  z-index: 100;
-
-  top: 8px;
-  left: 8px;
-
-  padding: 10px 16px;
-
-  border-radius: var(--raio-controle);
-
-  background: var(--cor-primaria-escura);
-  color: var(--cor-texto-invertido);
-
-  transform: translateY(-150%);
-}
-
-.atalho-conteudo:focus {
-  transform: translateY(0);
-}
-
-
-/* ==================================================
    Estados da sessão
    ================================================== */
 
@@ -390,6 +364,12 @@
 .estado-sessao p {
   font-size: 0.9rem;
   line-height: 1.5;
+}
+
+.estado-sessao__progresso {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 

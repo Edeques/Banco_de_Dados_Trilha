@@ -28,6 +28,7 @@ export function CampoFlutuante({
     useState(false);
 
   const ehSenha = type === 'password';
+  const senhaVisivel = ehSenha && mostrarSenha && !disabled;
 
   const classes = [
     'campo-flutuante',
@@ -43,7 +44,7 @@ export function CampoFlutuante({
         {...propriedades}
         id={id}
         type={
-          ehSenha && mostrarSenha
+          senhaVisivel
             ? 'text'
             : type
         }
@@ -62,20 +63,20 @@ export function CampoFlutuante({
       {ehSenha && (
         <button
           type="button"
-          className="campo-flutuante__alternar-senha"
+          className="campo-flutuante__alternar-senha acao-texto-acesso"
           disabled={disabled}
           aria-label={
-            mostrarSenha
+            senhaVisivel
               ? 'Ocultar senha'
               : 'Mostrar senha'
           }
-          aria-pressed={mostrarSenha}
+          aria-pressed={senhaVisivel}
           aria-controls={id}
           onClick={() => {
             definirMostrarSenha(atual => !atual);
           }}
         >
-          {mostrarSenha ? 'Ocultar' : 'Mostrar'}
+          {senhaVisivel ? 'Ocultar' : 'Mostrar'}
         </button>
       )}
 

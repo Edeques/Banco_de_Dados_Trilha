@@ -127,13 +127,6 @@ export function AreaAutenticada({
   return (
     <div className="area-autenticada">
 
-      <a
-        href="#conteudo-principal"
-        className="atalho-conteudo"
-      >
-        Ir para o conteúdo
-      </a>
-
       <CabecalhoTrilha
         perfil={perfil}
         pagina={pagina}
@@ -143,9 +136,7 @@ export function AreaAutenticada({
       />
 
       <main
-        id="conteudo-principal"
         className="area-autenticada__conteudo"
-        tabIndex={-1}
       >
 
         {pagina === 'perfil' ? (

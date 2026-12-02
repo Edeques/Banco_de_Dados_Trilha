@@ -310,7 +310,7 @@ export function EditorPlanejamento({
         } catch {
 
         exigirRecuperacao(
-            `O servidor confirmou a solicitação para ${acao}, mas o quadro não pôde ser atualizado. Atualize o quadro para continuar.`
+            'Alteração salva, mas não foi possível atualizar o quadro. Atualize o quadro para continuar.'
         );
 
         }
@@ -829,7 +829,7 @@ export function EditorPlanejamento({
 
                 <AvisoAcesso
                     mensagem={falhaRecuperacao
-                      ? `${erroOperacao} A tentativa de atualizar o quadro falhou.`
+                      ? `${erroOperacao} A atualização falhou. Tente novamente.`
                       : erroOperacao}
                 />
 

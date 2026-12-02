@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useRef,
   useState,
   type FormEvent,
 } from 'react';
@@ -11,8 +12,6 @@ import {
 import {
   SeletorOpcoes,
 } from '../../../componentes/SeletorOpcoes';
-
-import { Botao } from '../../../componentes/Botao';
 
 import {
   consultarCursos,
@@ -74,6 +73,8 @@ export function TelaCadastro({
 
   const [ocupado, definirOcupado] =
     useState(false);
+
+  const envioEmAndamento = useRef(false);
 
   const [feedback, definirFeedback] =
     useState('');
@@ -219,7 +220,7 @@ export function TelaCadastro({
 
     evento.preventDefault();
 
-    if (ocupado) {
+    if (envioEmAndamento.current || consultandoCursos || consultandoMatrizes) {
       return;
     }
 
@@ -319,14 +320,11 @@ export function TelaCadastro({
 
     // Cadastro pelo backend
 
+    envioEmAndamento.current = true;
     definirOcupado(true);
 
     const campoSenha =
       formulario.elements.namedItem('senha');
-
-    if (campoSenha instanceof HTMLInputElement) {
-      campoSenha.value = '';
-    }
 
     try {
 
@@ -347,7 +345,10 @@ export function TelaCadastro({
       );
 
     } finally {
-
+      if (campoSenha instanceof HTMLInputElement) {
+        campoSenha.value = '';
+      }
+      envioEmAndamento.current = false;
       definirOcupado(false);
     }
   }
@@ -355,11 +356,14 @@ export function TelaCadastro({
 
   // Mensagens dos seletores
 
+  const consultandoCursos = cursos.situacao === 'carregando';
+  const consultandoMatrizes = cursoId !== null && matrizes.situacao === 'carregando';
+
   const textoCursos =
-    cursos.situacao === 'carregando'
-      ? 'Carregando cursos...'
+    consultandoCursos
+      ? 'Carregando cursos…'
       : cursos.situacao === 'erro'
-        ? 'Não foi possível consultar os cursos'
+        ? 'Não foi possível carregar os cursos'
         : cursos.dados.length === 0
           ? 'Nenhum curso disponível'
           : 'Selecione um curso';
@@ -368,10 +372,10 @@ export function TelaCadastro({
   const textoMatrizes =
     cursoId === null
       ? 'Selecione um curso primeiro'
-      : matrizes.situacao === 'carregando'
-        ? 'Carregando matrizes...'
+      : consultandoMatrizes
+        ? 'Carregando matrizes…'
         : matrizes.situacao === 'erro'
-          ? 'Não foi possível consultar as matrizes'
+          ? 'Não foi possível carregar as matrizes'
           : matrizes.dados.length === 0
             ? 'Nenhuma matriz vigente disponível'
             : 'Selecione uma matriz';
@@ -383,7 +387,7 @@ export function TelaCadastro({
       aria-label="Criar conta de aluno"
       onSubmit={enviar}
       noValidate
-      aria-busy={ocupado}
+      data-enviando={ocupado || undefined}
     >
 
       <h2 className="acesso-titulo-formulario">
@@ -423,22 +427,18 @@ export function TelaCadastro({
         valor={cursoId}
         aoSelecionar={selecionarCurso}
         placeholder={textoCursos}
+        carregando={consultandoCursos}
+        acao={cursos.situacao === 'erro' && (
+          <button type="button" className="acao-texto-acesso" onClick={tentarCursosNovamente}>
+            Recarregar cursos
+          </button>
+        )}
         desabilitado={
           ocupado ||
           cursos.situacao !== 'sucesso' ||
           cursos.dados.length === 0
         }
       />
-
-      {cursos.situacao === 'erro' && (
-        <Botao
-          variante="texto"
-          onClick={tentarCursosNovamente}
-          disabled={ocupado}
-        >
-          Tentar consultar cursos novamente
-        </Botao>
-      )}
 
       <SeletorOpcoes
         id="cadastro-matriz"
@@ -451,6 +451,12 @@ export function TelaCadastro({
         valor={matrizId}
         aoSelecionar={definirMatrizId}
         placeholder={textoMatrizes}
+        carregando={consultandoMatrizes}
+        acao={cursoId !== null && matrizes.situacao === 'erro' && (
+          <button type="button" className="acao-texto-acesso" onClick={tentarMatrizesNovamente}>
+            Recarregar matrizes
+          </button>
+        )}
         desabilitado={
           ocupado ||
           cursoId === null ||
@@ -458,16 +464,6 @@ export function TelaCadastro({
           matrizes.dados.length === 0
         }
       />
-
-      {cursoId !== null && matrizes.situacao === 'erro' && (
-        <Botao
-          variante="texto"
-          onClick={tentarMatrizesNovamente}
-          disabled={ocupado}
-        >
-          Tentar consultar matrizes novamente
-        </Botao>
-      )}
 
       <CampoFlutuante
         id="cadastro-senha"
@@ -487,22 +483,25 @@ export function TelaCadastro({
 
       <BotaoAcesso
         type="submit"
-        disabled={ocupado}
+        disabled={consultandoCursos || consultandoMatrizes}
+        data-aguardando-dados={consultandoCursos || consultandoMatrizes || undefined}
+        mensagemCarregamento={ocupado ? 'Validando cadastro…' : undefined}
       >
-        {ocupado ? 'Aguarde...' : 'Criar conta'}
+        Criar conta
       </BotaoAcesso>
 
       <div className="acesso-alternar-formulario">
 
         <span>Já possui uma conta?</span>
 
-        <Botao
-          variante="texto"
+        <button
+          type="button"
+          className="acao-texto-acesso"
           onClick={aoVoltar}
           disabled={ocupado}
         >
           Entrar
-        </Botao>
+        </button>
 
       </div>
 

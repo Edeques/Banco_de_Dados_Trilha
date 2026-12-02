@@ -189,8 +189,11 @@ export function TelaPerfil({
 
             {nomeCursoExibido || (
               erroCurso
-                ? 'Curso indisponível'
-                : 'Consultando curso...'
+                ? <span role="alert">Não foi possível carregar o curso.</span>
+                : <span className="perfil-carregamento" role="status">
+                    <span className="indicador-carregamento" aria-hidden="true" />
+                    Carregando curso…
+                  </span>
             )}
 
           </p>
@@ -201,7 +204,7 @@ export function TelaPerfil({
               variante="secundario"
               onClick={aoTentarCursoNovamente}
             >
-              Tentar consultar curso novamente
+              Tentar novamente
             </Botao>
 
           )}
@@ -243,20 +246,21 @@ export function TelaPerfil({
                 <dd>
 
                   {matrizes.situacao === 'carregando' && (
-                    <span role="status">
-                      Consultando matriz...
+                    <span className="perfil-carregamento" role="status">
+                      <span className="indicador-carregamento" aria-hidden="true" />
+                      Carregando matriz…
                     </span>
                   )}
 
                   {matrizes.situacao === 'erro' && (
                     <span role="alert">
-                      Matriz indisponível
+                      Não foi possível carregar a matriz.
                     </span>
                   )}
 
                   {matrizes.situacao === 'sucesso' && (
                     matrizAtiva?.titulo ??
-                    'Matriz não encontrada'
+                    'Matriz não encontrada. Procure a coordenação.'
                   )}
 
                 </dd>
@@ -287,7 +291,10 @@ export function TelaPerfil({
                   className="perfil-cracha__estado"
                   role="status"
                 >
-                  Consultando matrizes...
+                  <span className="perfil-carregamento">
+                    <span className="indicador-carregamento" aria-hidden="true" />
+                    Carregando matrizes…
+                  </span>
                 </p>
 
               )}
@@ -298,7 +305,7 @@ export function TelaPerfil({
                   className="perfil-cracha__estado"
                   role="alert"
                 >
-                  Não foi possível consultar as matrizes.
+                  Não foi possível carregar as matrizes.
                 </p>
 
               )}

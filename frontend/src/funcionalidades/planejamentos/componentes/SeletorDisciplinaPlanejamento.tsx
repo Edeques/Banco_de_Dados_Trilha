@@ -349,6 +349,12 @@ export function SeletorDisciplinaPlanejamento({
 
         </div>
 
+        <div className="dialogo-trilha__acoes">
+          <Botao variante="secundario" onClick={aoFechar} disabled={ocupado}>
+            Cancelar
+          </Botao>
+        </div>
+
       </div>
 
     </DialogoTrilha>

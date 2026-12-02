@@ -6,6 +6,8 @@ import {
   TelaAcesso,
 } from '../funcionalidades/autenticacao/componentes/TelaAcesso';
 
+import { AvisoAcesso } from '../funcionalidades/autenticacao/componentes/AvisoAcesso';
+
 import {
   restaurarSessao,
   sair,
@@ -67,17 +69,16 @@ export function App() {
 
         {sessao.situacao === 'verificando' ? (
 
-          <p role="status">
-            Verificando sessão...
+          <p className="estado-sessao__progresso" role="status">
+            <span className="indicador-carregamento" aria-hidden="true" />
+            Verificando sessão…
           </p>
 
         ) : (
 
           <>
 
-            <p role="alert">
-              {sessao.mensagem}
-            </p>
+            <AvisoAcesso mensagem={sessao.mensagem} />
 
             <Botao
               onClick={() => {

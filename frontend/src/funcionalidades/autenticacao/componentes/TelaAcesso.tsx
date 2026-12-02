@@ -1,4 +1,5 @@
 import {
+  useRef,
   useState,
   type FormEvent,
 } from 'react';
@@ -54,6 +55,8 @@ export function TelaAcesso({
   const [ocupado, definirOcupado] =
     useState(false);
 
+  const envioEmAndamento = useRef(false);
+
   const [feedback, definirFeedback] =
     useState(mensagemInicial);
 
@@ -78,6 +81,8 @@ export function TelaAcesso({
 
 
   function abrirCadastro() {
+
+    if (envioEmAndamento.current) return;
 
     definirFeedback('');
     definirSucesso(false);
@@ -120,7 +125,7 @@ export function TelaAcesso({
 
     evento.preventDefault();
 
-    if (ocupado) {
+    if (envioEmAndamento.current) {
       return;
     }
 
@@ -186,9 +191,8 @@ export function TelaAcesso({
 
     // Autenticação pelo backend
 
+    envioEmAndamento.current = true;
     definirOcupado(true);
-
-    campoSenha.value = '';
 
     try {
       await entrar({
@@ -203,6 +207,8 @@ export function TelaAcesso({
       );
 
     } finally {
+      campoSenha.value = '';
+      envioEmAndamento.current = false;
       definirOcupado(false);
     }
   }
@@ -250,12 +256,13 @@ export function TelaAcesso({
         ) : (
 
           <form
+            key={emailInicial ? 'apos-cadastro' : 'login'}
             className="acesso-formulario acesso-formulario--login"
             aria-label="Entrar no Trilha"
             onSubmit={enviar}
             noValidate
-            autoComplete="on"
-            aria-busy={ocupado}
+            autoComplete="off"
+            data-enviando={ocupado || undefined}
           >
 
             <CampoFlutuante
@@ -263,7 +270,7 @@ export function TelaAcesso({
               rotulo="E-mail"
               type="email"
               name="email"
-              autoComplete="username"
+              autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
               maxLength={254}
@@ -283,7 +290,9 @@ export function TelaAcesso({
               rotulo="Senha"
               type="password"
               name="senha"
-              autoComplete="current-password"
+              autoComplete="off"
+              defaultValue=""
+              autoFocus={Boolean(emailInicial)}
               disabled={ocupado}
               aria-invalid={campoInvalido === 'senha'}
               onInput={() => {
@@ -302,9 +311,9 @@ export function TelaAcesso({
 
             <BotaoAcesso
               type="submit"
-              disabled={ocupado}
+              mensagemCarregamento={ocupado ? 'Entrando…' : undefined}
             >
-              {ocupado ? 'Aguarde...' : 'Entrar'}
+              Entrar
             </BotaoAcesso>
 
             <div className="acesso-convite-cadastro">

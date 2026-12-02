@@ -75,7 +75,7 @@ export function obterMensagemErroPlanejamento(
 
   return (
     'Não foi possível confirmar a operação. ' +
-    'Atualize a listagem antes de tentar novamente.'
+    'Feche o diálogo e reabra a página Planejar antes de tentar novamente.'
   );
 }
 
@@ -87,7 +87,7 @@ export function classificarFalhaEscritaEditor(erro: unknown, acao: string) {
   if (!(erro instanceof ErroApi) || erro.status === 408 || erro.status >= 500) {
     return {
       exigeAtualizacao: true,
-      mensagem: `Não foi possível confirmar o resultado da tentativa de ${acao}. ${orientacao}`,
+      mensagem: `Não foi possível confirmar o resultado de ${acao}. ${orientacao}`,
     };
   }
 

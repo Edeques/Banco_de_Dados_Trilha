@@ -29,14 +29,18 @@ Status: Em desenvolvimento.
 - 3.8.6.5 — Gerenciamento dos semestres.
 - 3.8.6.6 — Catálogo, inclusão e remoção de disciplinas.
 - 3.8.6.7 — Movimentação e reordenação de disciplinas.
+- 3.8.6.8 — Integração e testes funcionais (aprovada após revisão independente e testes no navegador).
 
-### Etapa implementada e aguardando aceitação
+### Etapas implementadas e aguardando aceitação
 
-3.8.6.8 — Integração e testes funcionais. As seis operações de escrita do editor usam a mesma recuperação por consulta. O bloqueio permanece até o quadro ser atualizado com sucesso.
+- 3.8.7.1 — Revisão visual e de UX das telas iniciais. Correção complementar baseada nos estilos do protótipo: hover em gradiente, aparência preservada durante o envio, indicadores de consulta e mensagens orientativas. Aguardando nova aceitação visual e funcional.
 
 ### Etapas restantes
 
-- 3.8.7 — Revisão visual completa.
+- 3.8.7.2 — Diagnóstico e otimização de desempenho (medições iniciais: criação de semestre 2,68 s; inclusão 2,80 s; movimentação 2,89 s, somando escrita e consulta).
+- 3.8.7.3 — Revisão visual da listagem de planejamentos.
+- 3.8.7.4 — Revisão visual do editor e catálogo.
+- 3.8.7.5 — Zoom, tela cheia e responsividade.
 - 3.8.8 — Testes de aceitação.
 - 3.8.9 — Documentação e finalização.
 
@@ -58,7 +62,14 @@ Status: Em desenvolvimento.
 - `npm run verificar` passou.
 - `npm run testar` passou com 12 testes, incluindo os seis de ordenação e seis de classificação de falhas de escrita.
 - `npm run build` passou com 65 módulos transformados.
-- A validação no navegador dos fluxos de recuperação, foco e rolagem permanece pendente para aceitação.
+- Validação funcional da etapa aprovada pelo responsável.
+
+### Validação da correção visual — 3.8.7.1
+
+- TypeScript verificado e 18 testes Node aprovados (12 anteriores e 6 de mensagens de acesso).
+- Teste auxiliar em Chromium com API simulada: hover, loading, cadastro, perfil e fechamento de diálogo aprovados nos cenários executados.
+- Build Vite real pendente no Windows: dependência nativa do Rollup para Linux ausente no ambiente de revisão.
+- Aceitação visual e funcional com o backend real pendente.
 
 ### Decisões e pendências
 

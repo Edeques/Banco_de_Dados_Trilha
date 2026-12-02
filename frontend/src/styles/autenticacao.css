@@ -221,8 +221,7 @@
 
   transition:
     transform 200ms ease,
-    box-shadow 200ms ease,
-    opacity 200ms ease;
+    box-shadow 200ms ease;
 }
 
 
@@ -230,6 +229,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
 
   flex: 1;
 
@@ -247,11 +247,11 @@
 }
 
 
-.botao-acesso:not(:disabled):hover
-.botao-acesso__interior,
-.botao-acesso:not(:disabled):focus-visible
-.botao-acesso__interior {
-  background-color: rgba(0, 0, 0, 0.45);
+.botao-acesso:not(:disabled):hover .botao-acesso__interior,
+.botao-acesso:not(:disabled):focus-visible .botao-acesso__interior {
+  /* Protótipo: o miolo desaparece e revela o gradiente do botão. */
+  background-color: transparent;
+  text-shadow: 0 1px 3px var(--cor-primaria-escura);
 }
 
 
@@ -265,27 +265,73 @@
 }
 
 
+.botao.botao-acesso:not(:disabled):focus-visible {
+  outline: 3px solid var(--cor-foco);
+  outline-offset: 3px;
+}
+
 .botao-acesso:not(:disabled):active {
   transform: scale(0.97);
 }
 
 
-.botao-acesso:focus-visible {
-  outline: 3px solid var(--cor-foco);
-  outline-offset: 3px;
-}
-
-
 .botao.botao-acesso:disabled {
-  opacity: 0.62;
-
-  cursor: progress;
-
   transform: none;
-
   box-shadow: none;
 }
 
+/* Envio pendente: preservar a aparência normal, sem liberar outro envio. */
+.botao.botao-acesso[data-carregando]:disabled {
+  opacity: 1;
+  cursor: progress;
+  box-shadow: 0 10px 22px
+    color-mix(in srgb, var(--cor-primaria) 22%, transparent);
+}
+
+.acesso-formulario[data-enviando] .campo-flutuante__entrada:disabled,
+.acesso-formulario[data-enviando] .seletor-opcoes__controle:disabled {
+  background-color: var(--cor-superficie);
+  color: var(--cor-texto);
+  -webkit-text-fill-color: var(--cor-texto);
+  opacity: 1;
+  cursor: progress;
+}
+
+.acesso-formulario[data-enviando] .acao-texto-acesso:disabled,
+.acesso-formulario[data-enviando] .botao--secundario:disabled {
+  color: var(--cor-primaria-escura);
+  opacity: 1;
+  cursor: progress;
+}
+
+/* Quando os catálogos estão sendo consultados, o botão não muda de cor. */
+.botao.botao-acesso[data-aguardando-dados]:disabled {
+  opacity: 1;
+  cursor: progress;
+  box-shadow: 0 10px 22px
+    color-mix(in srgb, var(--cor-primaria) 22%, transparent);
+}
+
+.acesso-formulario .seletor-opcoes__cabecalho {
+  min-height: 22px;
+}
+
+.acesso-formulario .seletor-opcoes__cabecalho .acao-texto-acesso {
+  min-height: 22px;
+  padding-block: 2px;
+}
+
+.acesso-formulario .seletor-opcoes__controle {
+  height: 54px;
+  font-size: 0.92rem;
+}
+
+.acesso-formulario .seletor-opcoes__controle[data-carregando]:disabled {
+  background: var(--cor-superficie);
+  color: var(--cor-texto);
+  -webkit-text-fill-color: var(--cor-texto);
+  opacity: 1;
+}
 
 /* ==================================================
    Avisos de acesso
@@ -469,11 +515,4 @@
   color: var(--cor-texto-secundario);
 
   font-size: 0.82rem;
-}
-
-.acesso-alternar-formulario > .botao {
-  min-height: 32px;
-  padding: 5px 8px;
-
-  font-size: inherit;
 }

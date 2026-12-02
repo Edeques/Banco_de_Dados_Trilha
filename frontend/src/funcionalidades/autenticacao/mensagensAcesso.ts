@@ -1,5 +1,8 @@
 import { ErroApi } from '../../infraestrutura/api';
 
+const mensagemConexaoLogin = 'Não foi possível entrar. Verifique a conexão e tente novamente.';
+const mensagemIndisponivelLogin = 'Não foi possível entrar. O servidor está indisponível. Tente mais tarde.';
+const mensagemCadastroIncerto = 'Não foi possível confirmar o cadastro. Quando a conexão voltar, tente entrar antes de cadastrar novamente.';
 
 export function obterMensagemErroAcesso(
   erro: unknown
@@ -7,30 +10,32 @@ export function obterMensagemErroAcesso(
 
   if (erro instanceof ErroApi) {
 
+    if (erro.status >= 500) return mensagemIndisponivelLogin;
+
     switch (erro.status) {
 
       case 400:
-        return 'Verifique os dados informados.';
+        return 'Confira o e-mail e a senha e tente novamente.';
 
       case 401:
-        return 'E-mail ou senha incorretos.';
+        return 'E-mail ou senha incorretos. Confira os dados.';
 
       case 403:
-        return 'Não foi possível acessar esta conta.';
+        return 'Acesso não permitido. Procure a coordenação.';
 
       case 429:
         return 'Muitas tentativas. Tente novamente mais tarde.';
 
       default:
-        return 'Não foi possível acessar o sistema. Tente novamente.';
+        return 'Não foi possível entrar. Tente de novo.';
     }
   }
 
   if (erro instanceof TypeError) {
-    return 'Não foi possível conectar ao sistema.';
+    return mensagemConexaoLogin;
   }
 
-  return 'Não foi possível realizar a operação. Tente novamente.';
+  return 'Não foi possível entrar. Tente de novo.';
 }
 
 
@@ -40,8 +45,10 @@ export function obterMensagemErroCadastro(
 
   if (erro instanceof ErroApi) {
 
+    if (erro.status === 408 || erro.status >= 500) return mensagemCadastroIncerto;
+
     if (erro.status === 409) {
-      return 'Este e-mail já está cadastrado.';
+      return 'E-mail já cadastrado. Entre ou use outro e-mail.';
     }
 
     if (erro.status === 400) {
@@ -91,11 +98,14 @@ export function obterMensagemErroCadastro(
     if (erro.status === 429) {
       return 'Muitas tentativas. Tente novamente mais tarde.';
     }
+
+    if (erro.status === 403) {
+      return 'Não foi possível criar a conta. Procure a coordenação.';
+    }
+
+    return 'Cadastro não aceito. Tente novamente mais tarde.';
   }
 
-  if (erro instanceof TypeError) {
-    return 'Não foi possível conectar ao sistema.';
-  }
-
-  return 'Não foi possível criar a conta. Tente novamente.';
+  // Uma falha de rede ou resposta ilegível pode ocorrer depois da gravação.
+  return mensagemCadastroIncerto;
 }
