@@ -1,0 +1,834 @@
+import {
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+
+import {
+  Botao,
+} from '../../../componentes/Botao';
+
+import {
+  consultarDisciplinasMatriz,
+  type MatrizApi,
+  type MatrizDisciplinaApi,
+} from '../../../dados/repositorioCatalogo';
+
+import {
+  ErroApi,
+} from '../../../infraestrutura/api';
+
+import {
+  consultarPlanejamento,
+  criarSemestre,
+  excluirSemestre,
+  adicionarItemPlanejamento,
+  excluirItemPlanejamento,
+} from '../repositorioPlanejamentos';
+
+import type {
+  PlanejamentoApi,
+  DetalhePlanejamentoApi,
+  SemestrePlanejamentoApi,
+  ItemPlanejamentoApi,
+} from '../tipos';
+
+import {
+  QuadroPlanejamento,
+} from './QuadroPlanejamento';
+
+import {
+  DialogoTrilha,
+} from '../../../componentes/DialogoTrilha';
+
+import {
+  AvisoAcesso,
+} from '../../autenticacao/componentes/AvisoAcesso';
+
+import {
+  obterMensagemErroPlanejamento,
+} from '../mensagensPlanejamentos';
+
+import {
+  SeletorDisciplinaPlanejamento,
+} from './SeletorDisciplinaPlanejamento';
+
+
+
+interface PropriedadesEditorPlanejamento {
+  planejamento: PlanejamentoApi;
+  matriz?: MatrizApi;
+  aoVoltar: () => void;
+}
+
+
+type EstadoEditor =
+  | {
+      situacao: 'carregando';
+    }
+  | {
+      situacao: 'sucesso';
+      planejamento: DetalhePlanejamentoApi;
+      catalogo: MatrizDisciplinaApi[];
+    }
+  | {
+      situacao: 'erro';
+      mensagem: string;
+    };
+
+
+export function EditorPlanejamento({
+  planejamento,
+  matriz,
+  aoVoltar,
+}: PropriedadesEditorPlanejamento) {
+
+  const [estado, definirEstado] =
+    useState<EstadoEditor>({
+      situacao: 'carregando',
+    });
+
+  const [tentativa, definirTentativa] =
+    useState(0);
+
+  const [ocupado, definirOcupado] =
+    useState(false);
+
+  const [erroOperacao, definirErroOperacao] =
+    useState('');
+
+  const [
+    semestreParaExcluir,
+    definirSemestreParaExcluir,
+  ] = useState<SemestrePlanejamentoApi | null>(
+    null
+  );
+
+  const [
+    idSemestreCatalogo,
+    definirIdSemestreCatalogo,
+  ] = useState<number | null>(null);
+
+  const operacaoEmAndamento = useRef(false);
+
+
+  const idPlanejamento =
+    planejamento.id_planejamento;
+
+
+  useEffect(() => {
+
+    const controlador = new AbortController();
+
+
+    async function carregarEditor() {
+
+      try {
+
+        const detalhe =
+          await consultarPlanejamento(
+            idPlanejamento,
+            controlador.signal
+          );
+
+
+        const catalogo =
+          await consultarDisciplinasMatriz(
+            detalhe.id_matriz,
+            controlador.signal
+          );
+
+
+        if (controlador.signal.aborted) {
+          return;
+        }
+
+
+        definirEstado({
+          situacao: 'sucesso',
+          planejamento: detalhe,
+          catalogo,
+        });
+
+      } catch (erro) {
+
+        if (controlador.signal.aborted) {
+          return;
+        }
+
+        const mensagem =
+          erro instanceof ErroApi &&
+          erro.status === 404
+
+            ? 'O planejamento ou sua matriz curricular não está mais disponível.'
+
+            : 'Não foi possível carregar o planejamento. Tente novamente.';
+
+
+        definirEstado({
+          situacao: 'erro',
+          mensagem,
+        });
+
+      }
+    }
+
+
+    void carregarEditor();
+
+
+    return () => controlador.abort();
+
+  }, [
+    idPlanejamento,
+    tentativa,
+  ]);
+
+
+  function tentarNovamente() {
+
+    definirErroOperacao('');
+
+    definirSemestreParaExcluir(null);
+
+    definirIdSemestreCatalogo(null);
+
+    definirEstado({
+        situacao: 'carregando',
+    });
+
+    definirTentativa(atual => atual + 1);
+  }
+
+
+  async function executarOperacao(
+    operacao: () => Promise<unknown>,
+    manterCatalogoAberto = false
+    ): Promise<void> {
+
+    if (
+        operacaoEmAndamento.current ||
+        estado.situacao !== 'sucesso'
+    ) {
+        return;
+    }
+
+    operacaoEmAndamento.current = true;
+
+    definirOcupado(true);
+
+    definirErroOperacao('');
+
+    try {
+
+        // Realizar a alteração no backend
+
+        await operacao();
+
+
+        // Recuperar o planejamento atualizado
+
+        try {
+
+        const detalhe =
+            await consultarPlanejamento(
+            idPlanejamento
+            );
+
+        definirEstado({
+            situacao: 'sucesso',
+            planejamento: detalhe,
+            catalogo: estado.catalogo,
+        });
+
+        definirSemestreParaExcluir(null);
+
+
+        // Manter o catálogo aberto somente
+        // quando o semestre ainda existir
+
+        const semestreExiste =
+            detalhe.semestres.some(
+            semestre =>
+                semestre.id_semestre_planejamento ===
+                idSemestreCatalogo
+            );
+
+        if (
+            !manterCatalogoAberto ||
+            !semestreExiste
+        ) {
+
+            definirIdSemestreCatalogo(null);
+
+        }
+
+        } catch {
+
+        definirSemestreParaExcluir(null);
+
+        definirIdSemestreCatalogo(null);
+
+        definirEstado({
+            situacao: 'erro',
+            mensagem:
+            'A alteração foi realizada, mas não foi possível atualizar o planejamento. Tente carregar novamente.',
+        });
+
+        }
+
+    } catch (erro) {
+
+        definirErroOperacao(
+        obterMensagemErroPlanejamento(erro)
+        );
+
+    } finally {
+
+        operacaoEmAndamento.current = false;
+
+        definirOcupado(false);
+
+    }
+  }
+
+
+  function adicionarSemestre() {
+
+    if (
+        estado.situacao !== 'sucesso' ||
+        operacaoEmAndamento.current ||
+        semestreParaExcluir !== null ||
+        idSemestreCatalogo !== null
+    ) {
+        return;
+    }
+
+    const maiorOrdem =
+        estado.planejamento.semestres.reduce(
+
+        (maior, semestre) =>
+            Math.max(maior, semestre.ordem),
+
+        0
+
+        );
+
+    if (maiorOrdem >= 2147483647) {
+
+        definirErroOperacao(
+        'Não foi possível gerar a próxima posição do semestre.'
+        );
+
+        return;
+    }
+
+    const novaOrdem = maiorOrdem + 1;
+
+    void executarOperacao(
+        () => criarSemestre(
+        idPlanejamento,
+        {
+            nome: `Semestre ${novaOrdem}`,
+            ordem: novaOrdem,
+        }
+        )
+    );
+  }
+
+
+  function solicitarExclusaoSemestre(
+    semestre: SemestrePlanejamentoApi
+  ) {
+
+    if (
+        operacaoEmAndamento.current ||
+        semestre.disciplinas.length > 0 ||
+        idSemestreCatalogo !== null
+    ) {
+        return;
+    }
+
+    definirErroOperacao('');
+
+    definirSemestreParaExcluir(semestre);
+  }
+
+
+  function cancelarExclusaoSemestre() {
+    
+    if (operacaoEmAndamento.current) {
+        return;
+    }
+
+    definirSemestreParaExcluir(null);
+  }
+
+
+  function confirmarExclusaoSemestre() {
+
+    if (
+        semestreParaExcluir === null ||
+        operacaoEmAndamento.current ||
+        semestreParaExcluir.disciplinas.length > 0
+    ) {
+        return;
+    }
+
+    const idSemestre =
+        semestreParaExcluir.id_semestre_planejamento;
+
+    void executarOperacao(
+        () => excluirSemestre(
+        idPlanejamento,
+        idSemestre
+        )
+    );
+  }
+
+
+  function abrirCatalogo(
+  semestre: SemestrePlanejamentoApi
+  ) {
+
+    if (
+        estado.situacao !== 'sucesso' ||
+        operacaoEmAndamento.current ||
+        semestreParaExcluir !== null ||
+        idSemestreCatalogo !== null
+    ) {
+        return;
+    }
+
+    definirErroOperacao('');
+
+    definirIdSemestreCatalogo(
+        semestre.id_semestre_planejamento
+    );
+  }
+
+
+  function fecharCatalogo() {
+
+    if (operacaoEmAndamento.current) {
+        return;
+    }
+
+    definirIdSemestreCatalogo(null);
+  }
+
+  function adicionarDisciplina(
+    disciplina: MatrizDisciplinaApi
+  ) {
+
+    if (
+        estado.situacao !== 'sucesso' ||
+        idSemestreCatalogo === null ||
+        operacaoEmAndamento.current
+    ) {
+        return;
+    }
+
+    const semestreExiste =
+        estado.planejamento.semestres.some(
+        semestre =>
+            semestre.id_semestre_planejamento ===
+            idSemestreCatalogo
+        );
+
+    if (!semestreExiste) {
+
+        definirErroOperacao(
+        'O semestre selecionado não está mais disponível.'
+        );
+
+        return;
+    }
+
+    const pertenceAoCatalogo =
+        estado.catalogo.some(
+        item =>
+            item.id_item_matriz ===
+            disciplina.id_item_matriz
+        );
+
+    if (!pertenceAoCatalogo) {
+
+        definirErroOperacao(
+        'Esta disciplina não pertence à matriz do planejamento.'
+        );
+
+        return;
+    }
+
+    const jaPlanejada =
+        estado.planejamento.semestres.some(
+        semestre => semestre.disciplinas.some(
+            item =>
+            item.id_item_matriz ===
+            disciplina.id_item_matriz
+        )
+        );
+
+    if (jaPlanejada) {
+
+        definirErroOperacao(
+        'Esta disciplina já está no planejamento.'
+        );
+
+        return;
+    }
+
+
+    const idSemestre = idSemestreCatalogo;
+
+    void executarOperacao(
+
+        () => adicionarItemPlanejamento(
+        idPlanejamento,
+        {
+            id_semestre_planejamento: idSemestre,
+            id_item_matriz: disciplina.id_item_matriz,
+        }
+        ),
+
+        true
+
+    );
+  }
+
+
+  function removerDisciplina(
+    item: ItemPlanejamentoApi
+  ) {
+
+    if (
+        estado.situacao !== 'sucesso' ||
+        operacaoEmAndamento.current ||
+        semestreParaExcluir !== null ||
+        idSemestreCatalogo !== null
+    ) {
+        return;
+    }
+
+    const itemExiste =
+        estado.planejamento.semestres.some(
+        semestre => semestre.disciplinas.some(
+            disciplina =>
+            disciplina.id_item_planejamento ===
+            item.id_item_planejamento
+        )
+        );
+
+    if (!itemExiste) {
+        return;
+    }
+
+    void executarOperacao(
+        () => excluirItemPlanejamento(
+        idPlanejamento,
+        item.id_item_planejamento
+        )
+    );
+  }
+
+
+  const planejamentoExibido =
+    estado.situacao === 'sucesso'
+      ? estado.planejamento
+      : planejamento;
+
+
+  const matrizCorrespondente =
+    matriz?.id_matriz ===
+    planejamentoExibido.id_matriz
+
+      ? matriz
+      : undefined;
+
+  
+  const semestreCatalogo =
+    estado.situacao === 'sucesso' &&
+    idSemestreCatalogo !== null
+
+        ? estado.planejamento.semestres.find(
+            semestre =>
+            semestre.id_semestre_planejamento ===
+            idSemestreCatalogo
+        )
+
+        : undefined;
+
+
+  return (
+    <section
+      className="editor-planejamento"
+      aria-labelledby="titulo-editor-planejamento"
+      aria-busy={
+        estado.situacao === 'carregando' ||
+        ocupado
+      }
+    >
+
+      <div className="editor-planejamento__navegacao">
+
+        <Botao
+          variante="secundario"
+          disabled={ocupado}
+          onClick={aoVoltar}
+        >
+
+          <svg
+            viewBox="0 0 24 24"
+            width="17"
+            height="17"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M19 12H5m7 7-7-7 7-7" />
+          </svg>
+
+          Voltar aos planejamentos
+
+        </Botao>
+
+      </div>
+
+
+      <header className="editor-planejamento__cabecalho">
+
+        <h1
+          id="titulo-editor-planejamento"
+          className="titulo-pagina"
+        >
+          {planejamentoExibido.nome}
+        </h1>
+
+
+        <p className="editor-planejamento__matriz">
+
+          {matrizCorrespondente?.titulo ??
+            'Matriz curricular não disponível'}
+
+        </p>
+
+
+        {matrizCorrespondente?.status ===
+          'ARQUIVADA' && (
+
+            <span className="editor-planejamento__historico">
+              Matriz arquivada
+            </span>
+
+        )}
+
+      </header>
+
+
+      {estado.situacao === 'carregando' && (
+
+        <div
+          className="planejamentos-estado"
+          role="status"
+        >
+
+          <span
+            className="planejamentos-carregamento"
+            aria-hidden="true"
+          />
+
+          <p>Carregando planejamento...</p>
+
+        </div>
+
+      )}
+
+
+      {estado.situacao === 'erro' && (
+
+        <div className="planejamentos-estado">
+
+          <h2>Não foi possível carregar</h2>
+
+          <p role="alert">
+            {estado.mensagem}
+          </p>
+
+          <Botao
+            variante="secundario"
+            onClick={tentarNovamente}
+          >
+            Tentar novamente
+          </Botao>
+
+        </div>
+
+      )}
+
+
+      {estado.situacao === 'sucesso' && (
+
+        <>
+
+            {ocupado &&
+                semestreParaExcluir === null &&
+                idSemestreCatalogo === null && (
+
+                <p
+                className="editor-planejamento__operacao"
+                role="status"
+                >
+                Salvando alterações...
+                </p>
+
+            )}
+
+
+            {erroOperacao &&
+                semestreParaExcluir === null &&
+                idSemestreCatalogo === null && (
+
+                <div className="editor-planejamento__erro">
+
+                <AvisoAcesso
+                    mensagem={erroOperacao}
+                />
+
+                <Botao
+                    variante="secundario"
+                    disabled={ocupado}
+                    onClick={tentarNovamente}
+                >
+                    Atualizar quadro
+                </Botao>
+
+                </div>
+
+            )}
+
+
+            <QuadroPlanejamento
+
+              planejamento={estado.planejamento}
+
+              catalogo={estado.catalogo}
+
+              ocupado={
+                    ocupado ||
+                    semestreParaExcluir !== null ||
+                    idSemestreCatalogo !== null
+                }
+
+              aoAdicionarSemestre={
+                    adicionarSemestre
+                }
+
+              aoExcluirSemestre={
+                    solicitarExclusaoSemestre
+                }
+
+              aoAbrirCatalogo={
+                    abrirCatalogo
+                }
+
+              aoRemoverDisciplina={
+                    removerDisciplina
+                }
+
+            />
+
+        </>
+
+      )}
+
+      {semestreParaExcluir !== null && (
+
+        <DialogoTrilha
+            titulo="Excluir semestre"
+            ocupado={ocupado}
+            aoFechar={cancelarExclusaoSemestre}
+        >
+
+            <div className="planejamento-confirmacao">
+
+            <p>
+                Deseja excluir o{' '}
+
+                <strong>
+                {semestreParaExcluir.nome}
+                </strong>
+                ?
+            </p>
+
+            <p className="planejamento-confirmacao__aviso">
+                Esta ação não pode ser desfeita.
+            </p>
+
+            <AvisoAcesso
+                mensagem={erroOperacao}
+            />
+
+            <div className="dialogo-trilha__acoes">
+
+                <Botao
+                variante="secundario"
+                disabled={ocupado}
+                onClick={cancelarExclusaoSemestre}
+                >
+                Cancelar
+                </Botao>
+
+                <Botao
+                className="planejamento-botao-excluir"
+                disabled={ocupado}
+                onClick={confirmarExclusaoSemestre}
+                >
+
+                {ocupado
+                    ? 'Excluindo...'
+                    : 'Excluir'}
+
+                </Botao>
+
+            </div>
+
+            </div>
+
+        </DialogoTrilha>
+
+      )}
+
+      
+      {estado.situacao === 'sucesso' &&
+        semestreCatalogo && (
+
+            <SeletorDisciplinaPlanejamento
+
+            key={
+                semestreCatalogo.id_semestre_planejamento
+            }
+
+            planejamento={estado.planejamento}
+
+            catalogo={estado.catalogo}
+
+            semestre={semestreCatalogo}
+
+            ocupado={ocupado}
+
+            erro={erroOperacao}
+
+            aoAdicionar={adicionarDisciplina}
+
+            aoFechar={fecharCatalogo}
+
+            />
+
+        )}
+    </section>
+  );
+}

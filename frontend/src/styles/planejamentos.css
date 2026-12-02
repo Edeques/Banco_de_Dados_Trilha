@@ -515,3 +515,909 @@
     width: 100%;
   }
 }
+
+
+/* ==================================================
+   Abertura dos planejamentos
+   ================================================== */
+
+.cartao-planejamento__abrir {
+  flex: 1;
+
+  border-radius: 7px;
+
+  font-size: 0.8rem;
+}
+
+
+/*
+ * Estende a área clicável do botão de abertura
+ * para todo o cartão.
+ */
+
+.cartao-planejamento__abrir:not(:disabled)::after {
+  content: '';
+
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+
+  border-radius: 13px;
+}
+
+
+.cartao-planejamento__abrir:focus-visible::after {
+  outline: 2px solid var(--cor-foco);
+  outline-offset: -3px;
+}
+
+
+.cartao-planejamento__acoes
+.planejamento-botao-icone--excluir {
+  position: relative;
+  z-index: 3;
+}
+
+
+.cartao-planejamento:has(
+  .cartao-planejamento__abrir:not(:disabled):hover
+) {
+  border-color: var(--cor-primaria);
+
+  box-shadow:
+    0 4px 16px rgba(19, 70, 37, 0.1);
+}
+
+
+/* ==================================================
+   Editor de planejamento
+   ================================================== */
+
+.editor-planejamento {
+  display: grid;
+  gap: 18px;
+
+  min-width: 0;
+}
+
+
+.editor-planejamento__navegacao {
+  display: flex;
+  justify-content: flex-start;
+}
+
+
+.editor-planejamento__cabecalho {
+  display: grid;
+  gap: 7px;
+
+  min-width: 0;
+}
+
+
+.editor-planejamento__cabecalho .titulo-pagina {
+  margin: 0;
+
+  overflow-wrap: anywhere;
+}
+
+
+.editor-planejamento__matriz {
+  color: var(--cor-texto-secundario);
+
+  font-size: 0.9rem;
+
+  overflow-wrap: anywhere;
+}
+
+
+.editor-planejamento__historico {
+  justify-self: start;
+
+  padding: 5px 9px;
+
+  border: 1px solid #d6dcda;
+  border-radius: 5px;
+
+  background: #e9edeb;
+  color: #4b5660;
+
+  font-size: 0.76rem;
+  font-weight: 650;
+}
+
+
+/* ==================================================
+   Quadro de semestres
+   ================================================== */
+
+.quadro-planejamento {
+  min-width: 0;
+
+  overflow: hidden;
+
+  border: 1px solid var(--cor-borda);
+  border-radius: 10px;
+
+  background: var(--cor-superficie);
+}
+
+
+.quadro-planejamento__cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+
+  gap: 10px;
+  padding: 16px 18px;
+
+  border-bottom: 1px solid #dce8df;
+}
+
+
+.quadro-planejamento__cabecalho h2 {
+  color: var(--cor-texto);
+
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+
+.quadro-planejamento__contador {
+  color: var(--cor-texto-secundario);
+
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+
+/* Área horizontal rolável */
+
+.quadro-planejamento__viewport {
+  width: 100%;
+
+  min-width: 0;
+  min-height: 320px;
+
+  padding: 18px;
+
+  overflow-x: auto;
+
+  background: #f6f8f6;
+
+  scrollbar-color: #a7bdae #edf1ed;
+  scrollbar-width: thin;
+}
+
+
+.quadro-planejamento__viewport:focus-visible {
+  outline: 2px solid var(--cor-foco);
+  outline-offset: -3px;
+}
+
+
+.quadro-planejamento__semestres {
+  display: flex;
+  align-items: flex-start;
+
+  gap: 14px;
+
+  width: max-content;
+  min-width: 100%;
+}
+
+
+/* ==================================================
+   Coluna de semestre
+   ================================================== */
+
+.semestre-planejado {
+  display: flex;
+  flex-direction: column;
+
+  flex: 0 0 230px;
+
+  width: 230px;
+  min-width: 0;
+
+  border: 1px solid #c9ddcd;
+  border-radius: 9px;
+
+  background: var(--cor-superficie-alternativa);
+}
+
+
+.semestre-planejado__cabecalho {
+  display: grid;
+  gap: 5px;
+
+  padding: 14px 12px;
+
+  border-bottom: 1px solid #c9ddcd;
+}
+
+
+.semestre-planejado__cabecalho h3 {
+  color: var(--cor-primaria-escura);
+
+  font-size: 0.9rem;
+  font-weight: 750;
+  line-height: 1.4;
+
+  overflow-wrap: anywhere;
+}
+
+
+.semestre-planejado__cabecalho span {
+  color: var(--cor-texto-secundario);
+
+  font-size: 0.74rem;
+}
+
+
+.semestre-planejado__disciplinas {
+  display: grid;
+  align-content: start;
+
+  gap: 9px;
+
+  min-height: 150px;
+  padding: 10px;
+}
+
+
+.semestre-planejado__vazio {
+  display: grid;
+  place-items: center;
+
+  min-height: 125px;
+  padding: 12px;
+
+  border: 1px dashed #b8cdbd;
+  border-radius: 6px;
+
+  color: var(--cor-texto-secundario);
+
+  font-size: 0.76rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+
+.semestre-planejado__resumo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  flex-wrap: wrap;
+  gap: 8px;
+
+  padding: 11px 12px;
+
+  border-top: 1px solid #c9ddcd;
+
+  color: var(--cor-primaria-escura);
+
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+
+/* ==================================================
+   Disciplina planejada
+   ================================================== */
+
+.disciplina-planejada {
+  display: grid;
+  gap: 9px;
+
+  min-width: 0;
+  min-height: 94px;
+
+  padding: 11px;
+
+  border: 1px solid #c9ddcd;
+  border-radius: 7px;
+
+  background: var(--cor-superficie);
+
+  box-shadow:
+    0 2px 5px rgba(19, 70, 37, 0.04);
+}
+
+
+.disciplina-planejada__cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  gap: 7px;
+
+  min-width: 0;
+}
+
+
+.disciplina-planejada__codigo {
+  color: var(--cor-texto-secundario);
+
+  font-size: 0.7rem;
+  font-weight: 650;
+
+  overflow-wrap: anywhere;
+}
+
+
+.disciplina-planejada__creditos {
+  flex-shrink: 0;
+
+  color: var(--cor-primaria-escura);
+
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+
+.disciplina-planejada__nome {
+  color: var(--cor-texto);
+
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.4;
+
+  overflow-wrap: anywhere;
+}
+
+
+.disciplina-planejada__detalhes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+
+  gap: 5px;
+
+  color: var(--cor-texto-secundario);
+
+  font-size: 0.69rem;
+}
+
+
+.disciplina-planejada__tipo {
+  padding: 3px 7px;
+
+  border-radius: 4px;
+
+  background: var(--cor-superficie-alternativa);
+  color: var(--cor-primaria-escura);
+
+  font-weight: 650;
+
+  overflow-wrap: anywhere;
+}
+
+
+.disciplina-planejada--optativa
+.disciplina-planejada__tipo {
+  background: #f7edd7;
+  color: #805716;
+}
+
+
+.disciplina-planejada--indisponivel {
+  border-style: dashed;
+}
+
+
+.disciplina-planejada--indisponivel h4 {
+  font-size: 0.84rem;
+}
+
+
+.disciplina-planejada--indisponivel p {
+  color: var(--cor-texto-secundario);
+
+  font-size: 0.75rem;
+}
+
+
+/* ==================================================
+   Quadro sem semestres
+   ================================================== */
+
+.quadro-planejamento__vazio {
+  display: flex;
+  flex-direction: column;
+
+  align-items: center;
+  justify-content: center;
+
+  gap: 12px;
+
+  min-height: 300px;
+  padding: 30px 20px;
+
+  background: #f6f8f6;
+
+  text-align: center;
+}
+
+
+.quadro-planejamento__vazio h3 {
+  color: var(--cor-texto);
+
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+
+.quadro-planejamento__vazio p {
+  color: var(--cor-texto-secundario);
+
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+
+/* ==================================================
+   Responsividade
+   ================================================== */
+
+@media (max-width: 640px) {
+
+  .editor-planejamento {
+    gap: 14px;
+  }
+
+  .quadro-planejamento__cabecalho {
+    padding: 12px 14px;
+  }
+
+  .quadro-planejamento__viewport {
+    padding: 12px;
+  }
+
+  .quadro-planejamento__semestres {
+    gap: 10px;
+  }
+
+  .semestre-planejado {
+    flex-basis: 205px;
+    width: 205px;
+  }
+}
+
+
+
+/* ==================================================
+   Gerenciamento dos semestres
+   ================================================== */
+
+.quadro-planejamento__titulo {
+  display: grid;
+  gap: 5px;
+
+  min-width: 0;
+}
+
+
+.quadro-planejamento__cabecalho > .botao {
+  font-size: 0.82rem;
+}
+
+
+/* ==================================================
+   Cabeçalho do semestre
+   ================================================== */
+
+.semestre-planejado__cabecalho {
+  grid-template-columns:
+    minmax(0, 1fr) auto;
+
+  align-items: start;
+
+  gap: 8px;
+}
+
+
+.semestre-planejado__identidade {
+  display: grid;
+  gap: 5px;
+
+  min-width: 0;
+}
+
+
+.semestre-planejado__excluir {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+
+  padding: 0;
+
+  border-radius: 5px;
+}
+
+
+.semestre-planejado__excluir svg {
+  width: 15px;
+  height: 15px;
+}
+
+
+.semestre-planejado__excluir:disabled {
+  opacity: 0.45;
+
+  cursor: not-allowed;
+}
+
+
+.semestre-planejado__restricao {
+  grid-column: 1 / -1;
+
+  line-height: 1.4;
+
+  overflow-wrap: anywhere;
+}
+
+
+/* ==================================================
+   Estado das operações
+   ================================================== */
+
+.editor-planejamento__operacao {
+  color: var(--cor-texto-secundario);
+
+  font-size: 0.82rem;
+}
+
+
+.editor-planejamento__erro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+
+  gap: 12px;
+
+  padding: 12px;
+
+  border: 1px solid var(--cor-borda);
+  border-radius: 7px;
+
+  background: var(--cor-superficie);
+}
+
+
+.editor-planejamento__erro > .aviso-acesso {
+  flex: 1;
+
+  min-width: 0;
+}
+
+
+/* ==================================================
+   Responsividade
+   ================================================== */
+
+@media (max-width: 480px) {
+
+  .quadro-planejamento__cabecalho > .botao {
+    width: 100%;
+  }
+
+  .editor-planejamento__erro {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .editor-planejamento__erro > .botao {
+    width: 100%;
+  }
+}
+
+/* ==================================================
+   Ações das disciplinas planejadas
+   ================================================== */
+
+.disciplina-planejada__acoes {
+  display: flex;
+  align-items: center;
+
+  flex-shrink: 0;
+
+  gap: 6px;
+}
+
+
+.disciplina-planejada__remover {
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+
+  padding: 0;
+
+  border: 1px solid transparent;
+  border-radius: 4px;
+
+  background: transparent;
+  color: var(--cor-texto-secundario);
+}
+
+
+.disciplina-planejada__remover svg {
+  width: 13px;
+  height: 13px;
+}
+
+
+.disciplina-planejada__remover:not(:disabled):hover {
+  border-color: #e4cecb;
+
+  background: #fff0ee;
+  color: var(--cor-erro);
+}
+
+
+/* ==================================================
+   Inclusão de disciplinas no semestre
+   ================================================== */
+
+.semestre-planejado__adicionar {
+  justify-content: center;
+
+  margin: 0 10px 10px;
+
+  padding: 9px 6px;
+
+  border: 1px dashed #a7c9b1;
+  border-radius: 6px;
+
+  background: transparent;
+  color: var(--cor-primaria-escura);
+
+  font-size: 0.75rem;
+}
+
+
+.semestre-planejado__adicionar:not(:disabled):hover {
+  border-color: var(--cor-primaria);
+
+  background: var(--cor-superficie);
+}
+
+
+/* ==================================================
+   Diálogo de seleção de disciplinas
+   ================================================== */
+
+.dialogo-trilha:has(.catalogo-planejamento) {
+  width: min(760px, calc(100% - 32px));
+}
+
+
+.catalogo-planejamento {
+  display: grid;
+  gap: 14px;
+
+  min-width: 0;
+}
+
+
+.catalogo-planejamento__destino {
+  color: var(--cor-texto-secundario);
+
+  font-size: 0.85rem;
+}
+
+
+.catalogo-planejamento__destino strong {
+  color: var(--cor-primaria-escura);
+}
+
+
+/* ==================================================
+   Campo de busca
+   ================================================== */
+
+.catalogo-planejamento__busca {
+  display: grid;
+  gap: 6px;
+}
+
+
+.catalogo-planejamento__busca label {
+  color: var(--cor-texto);
+
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+
+.catalogo-planejamento__campo {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+
+  min-width: 0;
+
+  padding: 0 12px;
+
+  border: 1px solid var(--cor-borda);
+  border-radius: 7px;
+
+  background: var(--cor-superficie);
+}
+
+
+.catalogo-planejamento__campo:focus-within {
+  border-color: var(--cor-primaria);
+
+  outline: 2px solid var(--cor-primaria);
+  outline-offset: 1px;
+}
+
+
+.catalogo-planejamento__campo svg {
+  width: 18px;
+  height: 18px;
+
+  flex-shrink: 0;
+
+  color: var(--cor-texto-secundario);
+}
+
+
+.catalogo-planejamento__campo input {
+  flex: 1;
+
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+
+  padding: 0;
+
+  border: 0;
+  outline: none;
+
+  background: transparent;
+  color: var(--cor-texto);
+
+  font-size: 0.85rem;
+}
+
+
+.catalogo-planejamento__campo input:focus-visible {
+  outline: none;
+}
+
+
+/* ==================================================
+   Filtros do catálogo
+   ================================================== */
+
+.catalogo-planejamento__filtros {
+  display: flex;
+  flex-wrap: wrap;
+
+  gap: 6px;
+}
+
+
+.catalogo-planejamento__filtros .botao {
+  min-height: 32px;
+
+  padding: 6px 12px;
+
+  border-radius: 6px;
+
+  font-size: 0.78rem;
+}
+
+
+.catalogo-planejamento__contador {
+  color: var(--cor-texto-secundario);
+
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+
+/* ==================================================
+   Lista de disciplinas disponíveis
+   ================================================== */
+
+.catalogo-planejamento__resultados {
+  display: grid;
+
+  grid-template-columns:
+    repeat(auto-fill, minmax(min(100%, 205px), 1fr));
+
+  align-content: start;
+
+  gap: 10px;
+
+  min-height: 130px;
+  max-height: min(420px, 42dvh);
+
+  padding: 10px;
+
+  overflow-y: auto;
+
+  border: 1px solid #dce8df;
+  border-radius: 8px;
+
+  background: #f6f8f6;
+
+  scrollbar-width: thin;
+  scrollbar-color: #a7bdae #edf1ed;
+}
+
+
+.catalogo-planejamento__resultados
+.disciplina-planejada {
+  grid-template-rows:
+    auto 1fr auto auto auto;
+}
+
+
+.catalogo-planejamento__semestre {
+  color: var(--cor-texto-secundario);
+
+  font-size: 0.7rem;
+}
+
+
+.catalogo-planejamento__adicionar {
+  width: 100%;
+  min-height: 32px;
+
+  padding: 6px 9px;
+
+  border-radius: 5px;
+
+  font-size: 0.76rem;
+}
+
+
+.catalogo-planejamento__vazio {
+  display: grid;
+  place-items: center;
+
+  grid-column: 1 / -1;
+
+  min-height: 110px;
+  padding: 16px;
+
+  color: var(--cor-texto-secundario);
+
+  font-size: 0.84rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+
+/* ==================================================
+   Responsividade do catálogo
+   ================================================== */
+
+@media (max-width: 480px) {
+
+  .catalogo-planejamento__resultados {
+    grid-template-columns: minmax(0, 1fr);
+
+    max-height: 42dvh;
+  }
+
+  .catalogo-planejamento__filtros {
+    gap: 4px;
+  }
+
+  .catalogo-planejamento__filtros .botao {
+    flex: 1;
+
+    padding: 6px 8px;
+
+    font-size: 0.72rem;
+  }
+}

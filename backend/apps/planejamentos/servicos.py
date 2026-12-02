@@ -9,6 +9,7 @@ from .excecoes import (
 )
 
 from apps.matrizes.models import Matriz, MatrizDisciplina
+from apps.usuarios.models import Aluno
 
 from .models import (
     Planejamento,
@@ -72,15 +73,35 @@ def obter_detalhe_planejamento(usuario, id_planejamento):
 
 @transaction.atomic
 def criar_planejamento(usuario, nome, id_matriz):
+
+    aluno = get_object_or_404(
+        Aluno.objects.select_for_update(),
+        pk=usuario.pk
+    )
+
+    if id_matriz != aluno.id_matriz_ativa_id:
+
+        raise ValidationError({
+            'id_matriz': (
+                'Só é possível criar planejamentos '
+                'na sua matriz curricular ativa. '
+                'Atualize a página e tente novamente.'
+            )
+        })
+
     matriz = get_object_or_404(
         Matriz.objects.select_for_update(),
-        pk=id_matriz,
+        pk=aluno.id_matriz_ativa_id,
         id_curso_id=usuario.id_curso_id
     )
 
     if matriz.status != 'VIGENTE':
+
         raise ValidationError({
-            'id_matriz': 'Selecione uma matriz vigente.'
+            'id_matriz': (
+                'Sua matriz curricular ativa precisa '
+                'estar vigente para criar planejamentos.'
+            )
         })
 
     return Planejamento.objects.create(

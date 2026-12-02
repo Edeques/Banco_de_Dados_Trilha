@@ -8,7 +8,7 @@ from rest_framework.test import APIClient
 from apps.cursos.models import Curso
 from apps.disciplinas.models import Disciplina
 from apps.matrizes.models import Matriz, MatrizDisciplina
-from apps.usuarios.models import Usuario
+from apps.usuarios.models import Usuario, Aluno
 from apps.planejamentos.models import Planejamento
 from apps.progresso.models import Progresso
 
@@ -351,7 +351,46 @@ with transaction.atomic():
     print('Lista vazia retornada corretamente: True')
 
 
-    # Teste 10 - Matriz ativa arquivada
+        # Teste 10 - Criar planejamento na matriz ativa
+
+    # Simular uma alteração da matriz ativa.
+    # O endpoint correspondente será criado na US-02.
+
+    Aluno.objects.filter(
+        pk=aluno.pk
+    ).update(
+        id_matriz_ativa=matriz_planejamento
+    )
+
+    planejamento = verificar(
+        'Criar planejamento na matriz ativa',
+        cliente.post(
+            '/api/v1/me/planejamentos/',
+            {
+                'nome': 'Plano Histórico',
+                'id_matriz': matriz_planejamento.pk
+            },
+            format='json'
+        ),
+        201
+    )
+
+    assert (
+        planejamento['id_matriz']
+        == matriz_planejamento.pk
+    )
+
+
+    # Retornar à matriz ativa original
+
+    Aluno.objects.filter(
+        pk=aluno.pk
+    ).update(
+        id_matriz_ativa=matriz_ativa
+    )
+
+
+    # Teste 11 - Verificar as matrizes arquivadas
 
     matriz_ativa.status = 'ARQUIVADA'
 
@@ -367,24 +406,6 @@ with transaction.atomic():
 
     assert len(resposta['resultados']) == 3
 
-
-    # Teste 11 - Criar planejamento em matriz vigente
-
-    planejamento = verificar(
-        'Criar planejamento em outra matriz',
-        cliente.post(
-            '/api/v1/me/planejamentos/',
-            {
-                'nome': 'Plano Histórico',
-                'id_matriz': matriz_planejamento.pk
-            },
-            format='json'
-        ),
-        201
-    )
-
-
-    # Arquivar a matriz vinculada ao planejamento
 
     matriz_planejamento.status = 'ARQUIVADA'
 

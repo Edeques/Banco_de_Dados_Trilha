@@ -15,6 +15,7 @@ interface PropriedadesCartaoPlanejamento {
   planejamento: PlanejamentoApi;
   matriz?: MatrizApi;
   bloqueado: boolean;
+  aoAbrir: () => void;
   aoExcluir: () => void;
 }
 
@@ -48,6 +49,7 @@ export function CartaoPlanejamento({
   planejamento,
   matriz,
   bloqueado,
+  aoAbrir,
   aoExcluir,
 }: PropriedadesCartaoPlanejamento) {
 
@@ -139,6 +141,31 @@ export function CartaoPlanejamento({
         role="group"
         aria-label={`Ações de ${planejamento.nome}`}
         >
+
+        <Botao
+          variante="secundario"
+          className="cartao-planejamento__abrir"
+          aria-label={`Abrir ${planejamento.nome}`}
+          disabled={bloqueado}
+          onClick={aoAbrir}
+        >
+          Abrir planejamento
+
+          <svg
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 12h14m-7-7 7 7-7 7" />
+          </svg>
+
+        </Botao>
 
         <Botao
             variante="secundario"

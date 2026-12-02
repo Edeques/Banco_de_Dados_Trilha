@@ -7,7 +7,7 @@ from rest_framework.test import APIClient
 from apps.cursos.models import Curso
 from apps.disciplinas.models import Disciplina
 from apps.matrizes.models import Matriz, MatrizDisciplina
-from apps.usuarios.models import Usuario
+from apps.usuarios.models import Usuario, Aluno
 from apps.usuarios.servicos import criar_coordenador
 
 from apps.planejamentos.models import (
@@ -245,6 +245,98 @@ with transaction.atomic():
     # 4. Criar e renomear planejamentos
     # ==================================================
 
+        # Impedir criação em matriz vigente não ativa
+
+    requisitar(
+        cliente,
+        'Impedir criação em matriz vigente não ativa',
+        'POST',
+        rota_planos,
+        400,
+        {
+            'nome': 'Plano Não Permitido',
+            'id_matriz': matriz_plano.pk
+        }
+    )
+
+    assert not Planejamento.objects.filter(
+        id_aluno_id=id_aluno
+    ).exists()
+
+    print('Criação indevida impedida: True')
+
+
+    # Criar um planejamento na matriz ativa original
+
+    plano_original = requisitar(
+        cliente,
+        'Criar plano na matriz ativa original',
+        'POST',
+        rota_planos,
+        201,
+        {
+            'nome': 'Plano Principal',
+            'id_matriz': matriz_ativa.pk
+        }
+    )
+
+    assert (
+        plano_original['id_matriz']
+        == matriz_ativa.pk
+    )
+
+
+    # Simular a alteração da matriz ativa
+
+    Aluno.objects.filter(
+        pk=id_aluno
+    ).update(
+        id_matriz_ativa=matriz_plano
+    )
+
+
+    perfil_atualizado = requisitar(
+        cliente,
+        'Consultar perfil após alteração da matriz',
+        'GET',
+        f'{api}me/',
+        200
+    )
+
+    assert (
+        perfil_atualizado['id_matriz_ativa']
+        == matriz_plano.pk
+    )
+
+
+    # Rejeitar a matriz antiga enviada por um
+    # frontend que ainda possui o perfil desatualizado
+
+    requisitar(
+        cliente,
+        'Impedir criação usando a antiga matriz ativa',
+        'POST',
+        rota_planos,
+        400,
+        {
+            'nome': 'Plano Desatualizado',
+            'id_matriz': matriz_ativa.pk
+        }
+    )
+
+
+    # Confirmar que o planejamento antigo não mudou
+
+    assert (
+        Planejamento.objects.get(
+            pk=plano_original['id_planejamento']
+        ).id_matriz_id
+        == matriz_ativa.pk
+    )
+
+    print('Matriz do planejamento anterior preservada: True')
+
+
     dados_plano = {
         'nome': 'Plano Principal',
         'id_matriz': matriz_plano.pk
@@ -260,6 +352,11 @@ with transaction.atomic():
     )
 
     id_plano = plano['id_planejamento']
+    
+    assert plano['id_matriz'] == matriz_plano.pk
+
+    print('Criação na nova matriz ativa: True')
+    print('Mesmo nome em matrizes diferentes permitido: True')
 
     rota_plano = f'{rota_planos}{id_plano}/'
 
@@ -586,6 +683,18 @@ with transaction.atomic():
 
     requisitar(
         novo_cliente,
+        'Excluir planejamento da matriz anterior',
+        'DELETE',
+        (
+            f"{rota_planos}"
+            f"{plano_original['id_planejamento']}/"
+        ),
+        204
+    )
+
+
+    requisitar(
+        novo_cliente,
         'Excluir planejamento alternativo',
         'DELETE',
         rota_segundo,
@@ -638,6 +747,33 @@ with transaction.atomic():
             'id_matriz': matriz_plano.pk
         }
     )
+
+    # Retornar a uma matriz vigente para que
+    # apenas o planejamento histórico mantenha
+    # o vínculo com a matriz arquivada.
+
+    Aluno.objects.filter(
+        pk=id_aluno
+    ).update(
+        id_matriz_ativa=matriz_ativa
+    )
+
+
+    detalhe_historico = requisitar(
+        novo_cliente,
+        'Consultar plano após nova mudança de matriz',
+        'GET',
+        rota_plano,
+        200
+    )
+
+    assert (
+        detalhe_historico['id_matriz']
+        == matriz_plano.pk
+    )
+
+    print('Vínculo histórico preservado: True')
+
 
     requisitar(
         cliente_outro,
@@ -782,7 +918,8 @@ assert not Disciplina.objects.filter(
 assert not Planejamento.objects.filter(
     pk__in=[
         id_plano,
-        id_segundo
+        id_segundo,
+        plano_original['id_planejamento']
     ]
 ).exists()
 

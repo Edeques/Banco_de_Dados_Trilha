@@ -23,11 +23,14 @@ export function obterMensagemErroPlanejamento(
           erro.corpo as Record<string, unknown>;
 
         for (const campo of [
-          'nome',
-          'id_matriz',
-          'detail',
-          'non_field_errors',
-        ]) {
+        'nome',
+        'id_matriz',
+        'ordem',
+        'id_semestre_planejamento',
+        'id_item_matriz',
+        'detail',
+        'non_field_errors',
+      ]) {
 
           const valor = corpo[campo];
 

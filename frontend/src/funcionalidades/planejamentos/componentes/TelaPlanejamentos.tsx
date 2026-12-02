@@ -47,6 +47,10 @@ import {
   DialogoCriarPlanejamento,
 } from './DialogoCriarPlanejamento';
 
+import {
+  EditorPlanejamento,
+} from './EditorPlanejamento';
+
 
 interface PropriedadesTelaPlanejamentos {
   perfil: PerfilAluno;
@@ -88,6 +92,9 @@ export function TelaPlanejamentos({
 
   const [tentativa, definirTentativa] =
     useState(0);
+
+  const [planejamentoAberto, definirPlanejamentoAberto,] = 
+    useState<PlanejamentoApi | null>(null);
 
   const [acao, definirAcao] =
     useState<AcaoPlanejamento | null>(null);
@@ -308,6 +315,55 @@ export function TelaPlanejamentos({
   }
 
 
+  function abrirPlanejamento(
+    planejamento: PlanejamentoApi
+  ) {
+
+    if (
+      operacaoEmAndamento.current ||
+      acao !== null
+    ) {
+      return;
+    }
+
+    definirPlanejamentoAberto(
+      planejamento
+    );
+  }
+
+
+  function voltarAosPlanejamentos() {
+
+    definirPlanejamentoAberto(null);
+
+    tentarNovamente();
+  }
+
+
+
+  if (planejamentoAberto !== null) {
+
+    return (
+      <EditorPlanejamento
+
+        key={
+          planejamentoAberto.id_planejamento
+        }
+
+        planejamento={
+          planejamentoAberto
+        }
+
+        matriz={matrizesPorId.get(
+          planejamentoAberto.id_matriz
+        )}
+
+        aoVoltar={voltarAosPlanejamentos}
+
+      />
+    );
+  }
+
   return (
     <section
       className="tela-planejamentos"
@@ -465,6 +521,10 @@ export function TelaPlanejamentos({
                     ocupado ||
                     acao !== null
                   }
+
+                  aoAbrir={() => {
+                    abrirPlanejamento(planejamento);
+                  }}
 
                   aoExcluir={() => {
 
