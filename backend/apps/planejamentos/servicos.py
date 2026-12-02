@@ -207,6 +207,7 @@ def criar_semestre(usuario, id_planejamento, nome, ordem):
 
     _atualizar_data_planejamento(planejamento)
 
+    semestre.disciplinas_ordenadas = []
     return semestre
 
 
@@ -584,6 +585,7 @@ def reordenar_itens_semestre(
 
     # Somente atualizar quando a ordem for diferente
 
+    itens_ordenados = itens_atuais
     if itens != ids_atuais:
 
         itens_por_id = {
@@ -614,7 +616,7 @@ def reordenar_itens_semestre(
 
         # Fase 2 - Atribuir posições definitivas
 
-        itens_reordenados = []
+        itens_ordenados = []
 
         for ordem, id_item in enumerate(
             itens,
@@ -625,10 +627,10 @@ def reordenar_itens_semestre(
 
             item.ordem = ordem
 
-            itens_reordenados.append(item)
+            itens_ordenados.append(item)
 
         ItemPlanejamento.objects.bulk_update(
-            itens_reordenados,
+            itens_ordenados,
             ['ordem']
         )
 
@@ -640,21 +642,5 @@ def reordenar_itens_semestre(
         )
 
 
-    # Recuperar o semestre com a ordenação atualizada
-
-    return get_object_or_404(
-        SemestrePlanejamento.objects.prefetch_related(
-            Prefetch(
-                'itemplanejamento_set',
-                queryset=(
-                    ItemPlanejamento.objects
-                    .order_by(
-                        'ordem',
-                        'id_item_planejamento'
-                    )
-                )
-            )
-        ),
-        pk=semestre.pk,
-        id_planejamento=planejamento
-    )
+    semestre.disciplinas_ordenadas = itens_ordenados
+    return semestre

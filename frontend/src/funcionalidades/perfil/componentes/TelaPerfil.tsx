@@ -181,7 +181,7 @@ export function TelaPerfil({
 
           <h2 id="titulo-cracha">
 
-            {ehAluno ? 'Aluno' : 'Coordenador'}
+            {perfil.nome}
 
           </h2>
 
@@ -220,9 +220,9 @@ export function TelaPerfil({
 
             <div className="perfil-cracha__linha">
 
-              <dt>Nome</dt>
+              <dt>Papel</dt>
 
-              <dd>{perfil.nome}</dd>
+              <dd>{ehAluno ? 'Aluno' : 'Coordenador'}</dd>
 
             </div>
 

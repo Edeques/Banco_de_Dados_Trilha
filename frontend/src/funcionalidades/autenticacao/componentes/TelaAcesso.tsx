@@ -12,7 +12,6 @@ import {
 import { BotaoAcesso } from './BotaoAcesso';
 import { AvisoAcesso } from './AvisoAcesso';
 
-import { Botao } from '../../../componentes/Botao';
 import { TelaCadastro } from './TelaCadastro';
 
 
@@ -261,7 +260,6 @@ export function TelaAcesso({
             aria-label="Entrar no Trilha"
             onSubmit={enviar}
             noValidate
-            autoComplete="off"
             data-enviando={ocupado || undefined}
           >
 
@@ -270,7 +268,7 @@ export function TelaAcesso({
               rotulo="E-mail"
               type="email"
               name="email"
-              autoComplete="off"
+              autoComplete="username"
               autoCapitalize="none"
               spellCheck={false}
               maxLength={254}
@@ -290,7 +288,7 @@ export function TelaAcesso({
               rotulo="Senha"
               type="password"
               name="senha"
-              autoComplete="off"
+              autoComplete="current-password"
               defaultValue=""
               autoFocus={Boolean(emailInicial)}
               disabled={ocupado}
@@ -320,13 +318,12 @@ export function TelaAcesso({
 
               <span>Ainda não tem uma conta?</span>
 
-              <Botao
-                variante="secundario"
+              <BotaoAcesso
                 onClick={abrirCadastro}
                 disabled={ocupado}
               >
                 Criar conta
-              </Botao>
+              </BotaoAcesso>
 
             </div>
 

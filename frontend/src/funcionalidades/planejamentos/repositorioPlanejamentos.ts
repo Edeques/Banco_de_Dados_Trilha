@@ -13,6 +13,8 @@ import type {
   DetalhePlanejamentoApi,
   SemestrePlanejamentoApi,
   ItemPlanejamentoApi,
+  RespostaEscritaPlanejamento,
+  ResultadoEscritaEditor,
   DadosCriacaoPlanejamento,
   DadosEdicaoPlanejamento,
   DadosCriacaoSemestre,
@@ -25,6 +27,7 @@ import type {
 
 const ROTA_PLANEJAMENTOS =
   '/me/planejamentos/';
+const INCLUIR_PLANEJAMENTO = '?incluir_planejamento=1';
 
 
 interface RespostaLista<T> {
@@ -84,6 +87,23 @@ export function consultarPlanejamento(
     rotaPlanejamento(idPlanejamento),
     { signal }
   );
+}
+
+export async function obterPlanejamentoAposEscrita(
+  planejamento: Pick<PlanejamentoApi, 'id_planejamento' | 'id_matriz'>,
+  resposta: ResultadoEscritaEditor
+): Promise<DetalhePlanejamentoApi> {
+  const detalhe = resposta ? resposta.planejamento_atualizado : undefined;
+  if (
+    detalhe?.id_planejamento === planejamento.id_planejamento &&
+    detalhe.id_matriz === planejamento.id_matriz &&
+    typeof detalhe.atualizado_em === 'string' &&
+    Array.isArray(detalhe.semestres)
+  ) {
+    return detalhe;
+  }
+
+  return consultarPlanejamento(planejamento.id_planejamento);
 }
 
 export async function consultarDadosEditor(
@@ -171,10 +191,10 @@ export async function excluirPlanejamento(
 export function criarSemestre(
   idPlanejamento: number,
   dados: DadosCriacaoSemestre
-): Promise<SemestrePlanejamentoApi> {
+): Promise<RespostaEscritaPlanejamento<SemestrePlanejamentoApi>> {
 
-  return requisitarAutenticado<SemestrePlanejamentoApi>(
-    rotaSemestres(idPlanejamento),
+  return requisitarAutenticado<RespostaEscritaPlanejamento<SemestrePlanejamentoApi>>(
+    `${rotaSemestres(idPlanejamento)}${INCLUIR_PLANEJAMENTO}`,
     {
       metodo: 'POST',
       dados,
@@ -234,10 +254,10 @@ export async function consultarItensPlanejamento(
 export function adicionarItemPlanejamento(
   idPlanejamento: number,
   dados: DadosCriacaoItemPlanejamento
-): Promise<ItemPlanejamentoApi> {
+): Promise<RespostaEscritaPlanejamento<ItemPlanejamentoApi>> {
 
-  return requisitarAutenticado<ItemPlanejamentoApi>(
-    rotaItens(idPlanejamento),
+  return requisitarAutenticado<RespostaEscritaPlanejamento<ItemPlanejamentoApi>>(
+    `${rotaItens(idPlanejamento)}${INCLUIR_PLANEJAMENTO}`,
     {
       metodo: 'POST',
       dados,
@@ -280,10 +300,10 @@ export function reordenarItensSemestre(
   idPlanejamento: number,
   idSemestre: number,
   dados: DadosReordenacaoItens
-): Promise<SemestrePlanejamentoApi> {
+): Promise<RespostaEscritaPlanejamento<SemestrePlanejamentoApi>> {
 
-  return requisitarAutenticado<SemestrePlanejamentoApi>(
-    `${rotaSemestres(idPlanejamento)}${idSemestre}/ordenacao/`,
+  return requisitarAutenticado<RespostaEscritaPlanejamento<SemestrePlanejamentoApi>>(
+    `${rotaSemestres(idPlanejamento)}${idSemestre}/ordenacao/${INCLUIR_PLANEJAMENTO}`,
     {
       metodo: 'PUT',
       dados,

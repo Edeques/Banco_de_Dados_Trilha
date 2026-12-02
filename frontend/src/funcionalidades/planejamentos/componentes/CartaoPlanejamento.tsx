@@ -1,8 +1,4 @@
 import type {
-  MatrizApi,
-} from '../../../dados/repositorioCatalogo';
-
-import type {
   PlanejamentoApi,
 } from '../tipos';
 
@@ -13,10 +9,9 @@ import {
 
 interface PropriedadesCartaoPlanejamento {
   planejamento: PlanejamentoApi;
-  matriz?: MatrizApi;
   bloqueado: boolean;
   aoAbrir: () => void;
-  aoExcluir: () => void;
+  aoExcluir: (acionador: HTMLButtonElement) => void;
 }
 
 
@@ -35,19 +30,8 @@ function formatarData(valor: string): string {
 }
 
 
-const ROTULOS_MATRIZ: Record<
-  MatrizApi['status'],
-  string
-> = {
-  VIGENTE: 'Vigente',
-  RASCUNHO: 'Rascunho',
-  ARQUIVADA: 'Arquivada',
-};
-
-
 export function CartaoPlanejamento({
   planejamento,
-  matriz,
   bloqueado,
   aoAbrir,
   aoExcluir,
@@ -58,15 +42,6 @@ export function CartaoPlanejamento({
       className="cartao-planejamento"
       aria-label={`Planejamento ${planejamento.nome}`}
     >
-
-      <div
-        className="cartao-planejamento__arte"
-        aria-hidden="true"
-      >
-        <span />
-        <span />
-        <span />
-      </div>
 
       <div className="cartao-planejamento__identidade">
 
@@ -105,37 +80,6 @@ export function CartaoPlanejamento({
 
       </div>
 
-      <div className="cartao-planejamento__matriz">
-
-        <span className="cartao-planejamento__rotulo">
-          Matriz curricular
-        </span>
-
-        <strong>
-          {matriz?.titulo ?? 'Matriz não disponível'}
-        </strong>
-
-        {matriz && (
-          <div className="cartao-planejamento__detalhes">
-
-            <span>
-              {matriz.ano} · Versão {matriz.versao}
-            </span>
-
-            <span
-              className={
-                'cartao-planejamento__situacao ' +
-                `cartao-planejamento__situacao--${matriz.status.toLowerCase()}`
-              }
-            >
-              {ROTULOS_MATRIZ[matriz.status]}
-            </span>
-
-          </div>
-        )}
-
-      </div>
-      
       <div
         className="cartao-planejamento__acoes"
         role="group"
@@ -143,7 +87,7 @@ export function CartaoPlanejamento({
         >
 
         <Botao
-          variante="secundario"
+          variante="primario"
           className="cartao-planejamento__abrir"
           aria-label={`Abrir ${planejamento.nome}`}
           disabled={bloqueado}
@@ -176,7 +120,7 @@ export function CartaoPlanejamento({
             aria-label={`Excluir ${planejamento.nome}`}
             title="Excluir"
             disabled={bloqueado}
-            onClick={aoExcluir}
+            onClick={evento => aoExcluir(evento.currentTarget)}
         >
 
             <svg

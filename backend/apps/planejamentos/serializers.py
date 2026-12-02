@@ -41,11 +41,13 @@ class ItemPlanejamentoSerializer(serializers.ModelSerializer):
 
 class SemestrePlanejamentoSerializer(serializers.ModelSerializer):
 
-    disciplinas = ItemPlanejamentoSerializer(
-        source='itemplanejamento_set',
-        many=True,
-        read_only=True
-    )
+    disciplinas = serializers.SerializerMethodField()
+
+    def get_disciplinas(self, semestre):
+        itens = getattr(semestre, 'disciplinas_ordenadas', None)
+        if itens is None:
+            itens = semestre.itemplanejamento_set.all()
+        return ItemPlanejamentoSerializer(itens, many=True).data
 
     class Meta:
         model = SemestrePlanejamento

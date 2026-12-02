@@ -87,3 +87,9 @@ test('mantém a rejeição por permissão ou limite de solicitações sem exigir
   assert.equal(limitada.exigeAtualizacao, false);
   assert.match(limitada.mensagem, /Muitas solicitações/);
 });
+
+test('resultado incerto da listagem exige uma leitura antes de uma nova escrita', () => {
+  const falha = classificarFalhaEscritaEditor(new TypeError('Falha de rede'), 'excluir o planejamento', 'a lista');
+  assert.equal(falha.exigeAtualizacao, true);
+  assert.match(falha.mensagem, /confirmar.*excluir o planejamento.*Atualize a lista/);
+});

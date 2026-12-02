@@ -24,7 +24,7 @@ from .serializers import (
     EdicaoPerfilSerializer
 )
 
-from .permissoes import UsuarioTrilhaAutenticado
+from .permissoes import UsuarioTrilhaAutenticado, obter_papel_da_requisicao
 from .excecoes import ConflitoEmail
 from .servicos import (
     cadastrar_aluno,
@@ -116,7 +116,8 @@ class PerfilUsuarioView(APIView):
 
     def get(self, request):
         serializador = PerfilUsuarioSerializer(
-            request.user
+            request.user,
+            context={'papel': obter_papel_da_requisicao(request)}
         )
 
         return Response(serializador.data)
@@ -142,7 +143,8 @@ class PerfilUsuarioView(APIView):
             ) from erro
 
         resposta = PerfilUsuarioSerializer(
-            usuario
+            usuario,
+            context={'papel': obter_papel_da_requisicao(request)}
         )
 
         return Response(

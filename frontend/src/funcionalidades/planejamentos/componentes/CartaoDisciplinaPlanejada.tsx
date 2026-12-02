@@ -1,4 +1,4 @@
-import type { DragEvent } from 'react';
+import { useRef, useEffect, type DragEvent } from 'react';
 
 import {
   Botao,
@@ -53,6 +53,18 @@ export function CartaoDisciplinaPlanejada({
   const optativa = tipo === 'OPTATIVA';
   const nomeDisciplina = disciplina?.nome ?? `item ${item.id_item_matriz}`;
   const podeReposicionar = podeMover || podeSubir || podeDescer;
+  const menu = useRef<HTMLDetailsElement>(null);
+  const acionador = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if ((ocupado || arrastando) && menu.current) menu.current.open = false;
+  }, [ocupado, arrastando]);
+
+  function executarAcao(acao: () => void) {
+    if (menu.current) menu.current.open = false;
+    acionador.current?.focus({ preventScroll: true });
+    acao();
+  }
 
   const rotuloTipo =
     tipo === 'OBRIGATORIA'
@@ -70,7 +82,7 @@ export function CartaoDisciplinaPlanejada({
       tabIndex={-1}
       aria-label={nomeDisciplina}
       className={
-        'disciplina-planejada' +
+        'disciplina-planejada disciplina-planejada--linha' +
 
         (optativa
           ? ' disciplina-planejada--optativa'
@@ -82,136 +94,83 @@ export function CartaoDisciplinaPlanejada({
       }
     >
 
-      <div className="disciplina-planejada__cabecalho">
+      <div className="disciplina-planejada__linha">
+    {podeReposicionar && (
+      <span
+        className="disciplina-planejada__alca"
+        draggable={!ocupado}
+        onDragStart={aoIniciarArraste}
+        onDragEnd={aoEncerrarArraste}
+        aria-hidden="true"
+        title="Arrastar disciplina"
+      >
+        <svg viewBox="0 0 16 20" width="14" height="17" fill="currentColor">
+          <circle cx="5" cy="4" r="1.5" />
+          <circle cx="11" cy="4" r="1.5" />
+          <circle cx="5" cy="10" r="1.5" />
+          <circle cx="11" cy="10" r="1.5" />
+          <circle cx="5" cy="16" r="1.5" />
+          <circle cx="11" cy="16" r="1.5" />
+        </svg>
+      </span>
+    )}
 
-        <span className="disciplina-planejada__codigo">
-
-          {podeReposicionar && (
-            <span
-              className="disciplina-planejada__alca"
-              draggable={!ocupado}
-              onDragStart={aoIniciarArraste}
-              onDragEnd={aoEncerrarArraste}
-              aria-hidden="true"
-              title="Arrastar disciplina"
-            >
-              <svg viewBox="0 0 16 20" width="14" height="17" fill="currentColor">
-                <circle cx="5" cy="4" r="1.5" />
-                <circle cx="11" cy="4" r="1.5" />
-                <circle cx="5" cy="10" r="1.5" />
-                <circle cx="11" cy="10" r="1.5" />
-                <circle cx="5" cy="16" r="1.5" />
-                <circle cx="11" cy="16" r="1.5" />
-              </svg>
-            </span>
+        <div className="disciplina-planejada__conteudo-linha">
+          <h4 className="disciplina-planejada__nome">
+            {disciplina?.nome ?? 'Disciplina indisponível'}
+          </h4>
+          {disciplina ? (
+            <div className="disciplina-planejada__detalhes">
+              <span>{disciplina.codigo}</span>
+              <span>{rotuloTipo}</span>
+              <span>{disciplina.creditos} cr · {disciplina.horas} h</span>
+            </div>
+          ) : (
+            <p>Dados curriculares indisponíveis.</p>
           )}
+        </div>
 
-          {disciplina?.codigo ??
-            `Item ${item.id_item_matriz}`}
-
-        </span>
-
-        <div className="disciplina-planejada__acoes">
-
-          {disciplina && (
-
-            <span className="disciplina-planejada__creditos">
-              {disciplina.creditos} cr
-            </span>
-
-          )}
-
-          <Botao
-            variante="texto"
-            className="disciplina-planejada__remover"
-            title="Remover do planejamento"
-            aria-label={`Remover ${nomeDisciplina} do planejamento`}
-            disabled={ocupado}
-            onClick={aoRemover}
+        <details
+          className="disciplina-planejada__menu"
+          ref={menu}
+          onBlur={evento => {
+            if (evento.relatedTarget && !evento.currentTarget.contains(evento.relatedTarget)) {
+              evento.currentTarget.open = false;
+            }
+          }}
+          onKeyDown={evento => {
+            if (evento.key === 'Escape' && evento.currentTarget.open) {
+              evento.preventDefault();
+              evento.currentTarget.open = false;
+              acionador.current?.focus();
+            }
+          }}
+        >
+          <summary
+            ref={acionador}
+            data-acao-disciplina="menu"
+            aria-label={`Ações de ${nomeDisciplina}`}
+            aria-disabled={ocupado || undefined}
+            onClick={evento => { if (ocupado) evento.preventDefault(); }}
           >
-
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-
-          </Botao>
-
-        </div>
-
-      </div>
-
-
-      <h4 className="disciplina-planejada__nome">
-
-        {disciplina?.nome ??
-          'Disciplina indisponível'}
-
-      </h4>
-
-
-      {disciplina ? (
-
-        <div className="disciplina-planejada__detalhes">
-
-          <span className="disciplina-planejada__tipo">
-            {rotuloTipo}
-          </span>
-
-          <span>
-            {disciplina.horas} h
-          </span>
-
-        </div>
-
-      ) : (
-
-        <p>
-          Não foi possível localizar os dados curriculares.
-        </p>
-
-      )}
-
-      {podeReposicionar && (
-        <div className="disciplina-planejada__posicao">
-          {podeMover && (
-            <Botao
-              variante="texto"
-              aria-label={`Mover ${nomeDisciplina} para outro semestre`}
-              data-acao-disciplina="mover"
-              disabled={ocupado}
-              onClick={aoMover}
-            >
+            <span aria-hidden="true">⋯</span>
+          </summary>
+          <div className="disciplina-planejada__menu-acoes">
+            <Botao variante="texto" disabled={ocupado || !podeMover} onClick={() => executarAcao(aoMover)}>
               Mover para…
             </Botao>
-          )}
-          <Botao
-            variante="texto"
-            aria-label={`Subir ${nomeDisciplina}`}
-            data-acao-disciplina="subir"
-            disabled={ocupado || !podeSubir}
-            onClick={aoSubir}
-          >
-            Subir
-          </Botao>
-          <Botao
-            variante="texto"
-            aria-label={`Descer ${nomeDisciplina}`}
-            data-acao-disciplina="descer"
-            disabled={ocupado || !podeDescer}
-            onClick={aoDescer}
-          >
-            Descer
-          </Botao>
-        </div>
-      )}
-
+            <Botao variante="texto" disabled={ocupado || !podeSubir} onClick={() => executarAcao(aoSubir)}>
+              Subir
+            </Botao>
+            <Botao variante="texto" disabled={ocupado || !podeDescer} onClick={() => executarAcao(aoDescer)}>
+              Descer
+            </Botao>
+            <Botao variante="destrutivo" onClick={() => executarAcao(aoRemover)} disabled={ocupado}>
+              Remover
+            </Botao>
+          </div>
+        </details>
+      </div>
     </article>
   );
 }

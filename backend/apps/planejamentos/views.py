@@ -1,3 +1,5 @@
+from contextlib import nullcontext
+
 from django.core.exceptions import (
     ValidationError as DjangoValidationError
 )
@@ -6,7 +8,7 @@ from rest_framework import status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 
 from .excecoes import (
     ConflitoSemestre,
@@ -213,6 +215,23 @@ def _executar_operacao_planejamento(
 
 
 
+def _responder_escrita(request, id_planejamento, operacao, serializador, status_http, dados):
+    incluir_planejamento = request.query_params.get('incluir_planejamento') == '1'
+
+    # O bloqueio adquirido pelo serviço permanece até a leitura e serialização do detalhe.
+    contexto = transaction.atomic() if incluir_planejamento else nullcontext()
+    with contexto:
+        recurso = _executar_operacao_planejamento(
+            operacao, request.user, id_planejamento, **dados
+        )
+        resposta = serializador(recurso).data
+        if incluir_planejamento:
+            planejamento = obter_detalhe_planejamento(request.user, id_planejamento)
+            resposta['planejamento_atualizado'] = DetalhePlanejamentoSerializer(planejamento).data
+
+    return Response(resposta, status=status_http)
+
+
 class CriacaoSemestreView(APIView):
 
     permission_classes = [SomenteAluno]
@@ -226,20 +245,13 @@ class CriacaoSemestreView(APIView):
             raise_exception=True
         )
 
-        semestre = _executar_operacao_planejamento(
-            criar_semestre,
-            request.user,
+        return _responder_escrita(
+            request,
             id_planejamento,
-            **serializador.validated_data
-        )
-
-        resposta = SemestrePlanejamentoSerializer(
-            semestre
-        )
-
-        return Response(
-            resposta.data,
-            status=status.HTTP_201_CREATED
+            criar_semestre,
+            SemestrePlanejamentoSerializer,
+            status.HTTP_201_CREATED,
+            serializador.validated_data,
         )
 
 
@@ -323,18 +335,13 @@ class ListaItensPlanejamentoView(APIView):
             raise_exception=True
         )
 
-        item = _executar_operacao_planejamento(
-            adicionar_item_planejamento,
-            request.user,
+        return _responder_escrita(
+            request,
             id_planejamento,
-            **serializador.validated_data
-        )
-
-        resposta = ItemPlanejamentoSerializer(item)
-
-        return Response(
-            resposta.data,
-            status=status.HTTP_201_CREATED
+            adicionar_item_planejamento,
+            ItemPlanejamentoSerializer,
+            status.HTTP_201_CREATED,
+            serializador.validated_data,
         )
 
 
@@ -410,19 +417,11 @@ class ReordenacaoItensSemestreView(APIView):
             raise_exception=True
         )
 
-        semestre = _executar_operacao_planejamento(
-            reordenar_itens_semestre,
-            request.user,
+        return _responder_escrita(
+            request,
             id_planejamento,
-            id_semestre_planejamento,
-            **serializador.validated_data
-        )
-
-        resposta = SemestrePlanejamentoSerializer(
-            semestre
-        )
-
-        return Response(
-            resposta.data,
-            status=status.HTTP_200_OK
+            reordenar_itens_semestre,
+            SemestrePlanejamentoSerializer,
+            status.HTTP_200_OK,
+            {**serializador.validated_data, 'id_semestre_planejamento': id_semestre_planejamento},
         )

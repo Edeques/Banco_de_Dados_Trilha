@@ -49,14 +49,9 @@ export function CabecalhoTrilha({
 
         {/* Identidade visual */}
 
-        <button
-          type="button"
-          className="cabecalho-trilha__marca"
-          aria-label="Trilha — Ir para a página inicial"
-          onClick={() => aoNavegar('perfil')}
-        >
+        <div className="cabecalho-trilha__marca">
 
-          <span className="cabecalho-trilha__simbolo">
+          <span className="cabecalho-trilha__simbolo" aria-hidden="true">
             <SimboloTrilha />
           </span>
 
@@ -70,7 +65,7 @@ export function CabecalhoTrilha({
 
           </span>
 
-        </button>
+        </div>
 
 
         {/* Identificação e saída */}

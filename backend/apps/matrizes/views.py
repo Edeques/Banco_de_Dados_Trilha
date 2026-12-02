@@ -8,7 +8,7 @@ from rest_framework.exceptions import ValidationError, NotFound
 from apps.cursos.models import Curso
 from apps.usuarios.permissoes import (
     UsuarioTrilhaAutenticado,
-    obter_papel_autorizado
+    obter_papel_da_requisicao
 )
 
 
@@ -39,7 +39,7 @@ class ListaMatrizesView(APIView):
         id_curso = filtro.validated_data.get('id_curso')
 
         if request.user.is_authenticated:
-            papel = obter_papel_autorizado(request.user)
+            papel = obter_papel_da_requisicao(request)
 
             if (
                 id_curso is not None
@@ -90,9 +90,7 @@ class ListaDisciplinasMatrizView(APIView):
         id_matriz
     ):
 
-        papel = obter_papel_autorizado(
-            request.user
-        )
+        papel = obter_papel_da_requisicao(request)
 
         disciplinas = listar_disciplinas_matriz(
             request.user,

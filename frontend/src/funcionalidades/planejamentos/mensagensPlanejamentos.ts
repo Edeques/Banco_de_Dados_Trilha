@@ -80,8 +80,8 @@ export function obterMensagemErroPlanejamento(
 }
 
 
-export function classificarFalhaEscritaEditor(erro: unknown, acao: string) {
-  const orientacao = 'Atualize o quadro antes de tentar novamente.';
+export function classificarFalhaEscritaEditor(erro: unknown, acao: string, superficie: 'o quadro' | 'a lista' = 'o quadro') {
+  const orientacao = `Atualize ${superficie} antes de tentar novamente.`;
   const falha = `Não foi possível ${acao}.`;
 
   if (!(erro instanceof ErroApi) || erro.status === 408 || erro.status >= 500) {
@@ -92,9 +92,12 @@ export function classificarFalhaEscritaEditor(erro: unknown, acao: string) {
   }
 
   if (erro.status === 404) {
+    const indisponivel = superficie === 'a lista'
+      ? 'O planejamento ou a matriz não está mais disponível.'
+      : 'O planejamento, o semestre ou a disciplina não está mais disponível.';
     return {
       exigeAtualizacao: true,
-      mensagem: `${falha} O planejamento, o semestre ou a disciplina não está mais disponível. ${orientacao}`,
+      mensagem: `${falha} ${indisponivel} ${orientacao}`,
     };
   }
 

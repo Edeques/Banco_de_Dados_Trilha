@@ -33,6 +33,14 @@ export interface DetalhePlanejamentoApi
   semestres: SemestrePlanejamentoApi[];
 }
 
+export type RespostaEscritaPlanejamento<T> = T & {
+  planejamento_atualizado?: DetalhePlanejamentoApi;
+};
+
+export type ResultadoEscritaEditor =
+  | void
+  | RespostaEscritaPlanejamento<ItemPlanejamentoApi | SemestrePlanejamentoApi>;
+
 
 // Dados enviados para a API
 

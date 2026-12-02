@@ -16,6 +16,12 @@ def obter_papel_autorizado(usuario):
         )
 
 
+def obter_papel_da_requisicao(request):
+    if not hasattr(request, '_papel_trilha'):
+        request._papel_trilha = obter_papel_autorizado(request.user)
+    return request._papel_trilha
+
+
 class UsuarioTrilhaAutenticado(IsAuthenticated):
 
     papeis_permitidos = ('ALUNO', 'COORDENADOR')
@@ -29,7 +35,7 @@ class UsuarioTrilhaAutenticado(IsAuthenticated):
         if not request.user.is_active:
             return False
 
-        papel = obter_papel_autorizado(request.user)
+        papel = obter_papel_da_requisicao(request)
 
         return papel in self.papeis_permitidos
 

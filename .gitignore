@@ -27,3 +27,6 @@ htmlcov/
 # Frontend
 node_modules/
 dist/
+
+# Referência visual local da US-01
+/referencia-visual-us01/

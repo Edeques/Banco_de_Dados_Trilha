@@ -20,6 +20,7 @@ import {
 import {
   consultarDadosEditor,
   consultarPlanejamento,
+  obterPlanejamentoAposEscrita,
   criarSemestre,
   excluirSemestre,
   adicionarItemPlanejamento,
@@ -35,6 +36,7 @@ import type {
   DetalhePlanejamentoApi,
   SemestrePlanejamentoApi,
   ItemPlanejamentoApi,
+  ResultadoEscritaEditor,
 } from '../tipos';
 
 import {
@@ -124,11 +126,16 @@ export function EditorPlanejamento({
   const avisoOperacao = useRef<HTMLDivElement>(null);
   const tituloEditor = useRef<HTMLHeadingElement>(null);
   const restaurarFocoAposConsulta = useRef(false);
+  const focoDialogo = useRef<HTMLElement | null>(null);
 
 
   const idPlanejamento =
     planejamento.id_planejamento;
   const idMatrizDaListagem = planejamento.id_matriz;
+
+  useEffect(() => {
+    tituloEditor.current?.focus({ preventScroll: true });
+  }, []);
 
 
   useEffect(() => {
@@ -208,6 +215,19 @@ export function EditorPlanejamento({
     }
   }, [ocupado, recuperacaoNecessaria]);
 
+  useEffect(() => {
+    if (ocupado || semestreParaExcluir || idSemestreCatalogo !== null || !focoDialogo.current) return;
+
+    const anterior = focoDialogo.current;
+    focoDialogo.current = null;
+    if (recuperacaoNecessaria) return;
+    if (anterior.isConnected && !anterior.matches(':disabled')) {
+      anterior.focus({ preventScroll: true });
+    } else if (document.activeElement === document.body) {
+      tituloEditor.current?.focus({ preventScroll: true });
+    }
+  }, [ocupado, semestreParaExcluir, idSemestreCatalogo, recuperacaoNecessaria]);
+
 
   function tentarNovamente() {
 
@@ -238,7 +258,7 @@ export function EditorPlanejamento({
 
   async function executarOperacao(
     acao: string,
-    operacao: () => Promise<unknown>,
+    operacao: () => Promise<ResultadoEscritaEditor>,
     { manterCatalogoAberto = false, mensagemSucesso: confirmacao = '' }: OpcoesOperacao = {}
     ): Promise<void> {
 
@@ -261,7 +281,7 @@ export function EditorPlanejamento({
 
         // Realizar a alteração no backend
 
-        await operacao();
+        const resposta = await operacao();
 
 
         // Recuperar o planejamento atualizado
@@ -269,8 +289,9 @@ export function EditorPlanejamento({
         try {
 
         const detalhe =
-            await consultarPlanejamento(
-            idPlanejamento
+            await obterPlanejamentoAposEscrita(
+            estado.planejamento,
+            resposta
             );
 
         definirEstado({
@@ -461,7 +482,8 @@ export function EditorPlanejamento({
 
 
   function solicitarExclusaoSemestre(
-    semestre: SemestrePlanejamentoApi
+    semestre: SemestrePlanejamentoApi,
+    acionador: HTMLButtonElement
   ) {
 
     if (
@@ -474,6 +496,7 @@ export function EditorPlanejamento({
 
     definirErroOperacao('');
 
+    focoDialogo.current = acionador;
     definirSemestreParaExcluir(semestre);
   }
 
@@ -512,7 +535,8 @@ export function EditorPlanejamento({
 
 
   function abrirCatalogo(
-  semestre: SemestrePlanejamentoApi
+    semestre: SemestrePlanejamentoApi,
+    acionador: HTMLButtonElement
   ) {
 
     if (
@@ -526,6 +550,7 @@ export function EditorPlanejamento({
 
     definirErroOperacao('');
 
+    focoDialogo.current = acionador;
     definirIdSemestreCatalogo(
         semestre.id_semestre_planejamento
     );
@@ -918,7 +943,7 @@ export function EditorPlanejamento({
                 </Botao>
 
                 <Botao
-                className="planejamento-botao-excluir"
+                variante="destrutivo"
                 disabled={ocupado}
                 onClick={confirmarExclusaoSemestre}
                 >

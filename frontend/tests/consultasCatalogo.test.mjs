@@ -213,3 +213,78 @@ test('exclusão com resultado incerto invalida matrizes e catálogos do usuário
   assert.deepEqual(await catalogo.consultarMatrizesDoUsuario(87), [2]);
   assert.deepEqual(await catalogo.consultarDisciplinasMatriz(87), [2]);
 });
+
+const plano = { id_planejamento: 10, id_matriz: 8 };
+const rotaPlano = '/api/v1/me/planejamentos/10/';
+const semestre = { id_semestre_planejamento: 5, ordem: 1, disciplinas: [] };
+const disciplina = { id_item_planejamento: 23, id_item_matriz: 41, id_semestre_planejamento: 5, ordem: 1 };
+const detalhe = {
+  ...plano,
+  atualizado_em: '2026-12-02T16:00:00Z',
+  semestres: [{ ...semestre, disciplinas: [disciplina] }],
+};
+
+test('criação de semestre, inclusão e ordenação usam o detalhe confirmado sem GET', async contexto => {
+  const chamadas = [];
+  const entrar = preparar(contexto, (url, opcoes) => {
+    chamadas.push([opcoes.method, url]);
+    return json({
+      ...(url.includes('disciplinas/') ? disciplina : semestre),
+      planejamento_atualizado: detalhe,
+    });
+  });
+
+  await entrar();
+  const operacoes = [
+    () => planejamentos.criarSemestre(10, { nome: 'Teste', ordem: 2 }),
+    () => planejamentos.adicionarItemPlanejamento(10, { id_item_matriz: 41, id_semestre_planejamento: 5 }),
+    () => planejamentos.reordenarItensSemestre(10, 5, { itens: [23] }),
+  ];
+  for (const escrever of operacoes) {
+    assert.deepEqual(await planejamentos.obterPlanejamentoAposEscrita(plano, await escrever()), detalhe);
+  }
+  assert.deepEqual(chamadas, [
+    ['POST', `${rotaPlano}semestres/?incluir_planejamento=1`],
+    ['POST', `${rotaPlano}disciplinas/?incluir_planejamento=1`],
+    ['PUT', `${rotaPlano}semestres/5/ordenacao/?incluir_planejamento=1`],
+  ]);
+});
+
+test('resposta legada, matriz divergente e operações sem detalhe mantêm o GET de confirmação', async contexto => {
+  const chamadas = [];
+  const entrar = preparar(contexto, (url, opcoes) => {
+    chamadas.push([opcoes.method, url]);
+    if (opcoes.method === 'POST') return json(semestre);
+    if (opcoes.method === 'PATCH') return json(disciplina);
+    if (opcoes.method === 'DELETE') return new Response(null, { status: 204 });
+    assert.equal(url, rotaPlano);
+    return json(detalhe);
+  });
+
+  await entrar();
+  const criado = await planejamentos.criarSemestre(10, { nome: 'Teste', ordem: 2 });
+  assert.deepEqual(await planejamentos.obterPlanejamentoAposEscrita(plano, criado), detalhe);
+  assert.deepEqual(await planejamentos.obterPlanejamentoAposEscrita(plano, {
+    ...semestre, planejamento_atualizado: { ...detalhe, id_matriz: 99 },
+  }), detalhe);
+  const movido = await planejamentos.movimentarItemPlanejamento(10, 23, { id_semestre_planejamento: 6 });
+  assert.deepEqual(await planejamentos.obterPlanejamentoAposEscrita(plano, movido), detalhe);
+  const excluido = await planejamentos.excluirItemPlanejamento(10, 23);
+  assert.deepEqual(await planejamentos.obterPlanejamentoAposEscrita(plano, excluido), detalhe);
+  assert.deepEqual(chamadas.map(([metodo]) => metodo), ['POST', 'GET', 'GET', 'PATCH', 'GET', 'DELETE', 'GET']);
+});
+
+test('escrita de resultado incerto não é reenviada e a recuperação consulta o servidor', async contexto => {
+  const chamadas = [];
+  const entrar = preparar(contexto, (url, opcoes) => {
+    chamadas.push([opcoes.method, url]);
+    if (opcoes.method === 'POST') throw new TypeError('resposta perdida');
+    return json(detalhe);
+  });
+
+  await entrar();
+  await assert.rejects(planejamentos.criarSemestre(10, { nome: 'Teste', ordem: 2 }), /resposta perdida/);
+  assert.deepEqual(chamadas, [['POST', `${rotaPlano}semestres/?incluir_planejamento=1`]]);
+  assert.deepEqual(await planejamentos.consultarPlanejamento(10), detalhe);
+  assert.deepEqual(chamadas.map(([metodo]) => metodo), ['POST', 'GET']);
+});

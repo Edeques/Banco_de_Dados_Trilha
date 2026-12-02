@@ -32,8 +32,10 @@ import {
 } from '../repositorioPlanejamentos';
 
 import {
+  classificarFalhaEscritaEditor,
   obterMensagemErroPlanejamento,
 } from '../mensagensPlanejamentos';
+import { ErroApi } from '../../../infraestrutura/api';
 
 import type {
   PlanejamentoApi,
@@ -104,8 +106,26 @@ export function TelaPlanejamentos({
 
   const [ocupado, definirOcupado] =
     useState(false);
+  const [erroRecuperacao, definirErroRecuperacao] = useState('');
 
   const operacaoEmAndamento = useRef(false);
+  const tituloLista = useRef<HTMLHeadingElement>(null);
+  const estadoLista = useRef<HTMLDivElement>(null);
+  const focoPendente = useRef<HTMLButtonElement | true | null>(null);
+
+  useEffect(() => {
+    if (!focoPendente.current || acao || ocupado || planejamentoAberto || estado.situacao === 'carregando') return;
+
+    const acionador = focoPendente.current;
+    focoPendente.current = null;
+    if (estado.situacao === 'erro') {
+      estadoLista.current?.querySelector('button')?.focus();
+    } else if (acionador !== true && acionador.isConnected && !acionador.disabled) {
+      acionador.focus({ preventScroll: true });
+    } else {
+      tituloLista.current?.focus({ preventScroll: true });
+    }
+  }, [acao, estado.situacao, ocupado, planejamentoAberto]);
 
 
   // Recuperar os planejamentos e as matrizes
@@ -136,6 +156,7 @@ export function TelaPlanejamentos({
           planejamentos,
           matrizes,
         });
+        definirErroRecuperacao('');
 
       })
 
@@ -207,7 +228,7 @@ export function TelaPlanejamentos({
 
   // Controle das ações
 
-  function abrirAcao(novaAcao: AcaoPlanejamento) {
+  function abrirAcao(novaAcao: AcaoPlanejamento, acionador: HTMLButtonElement) {
 
     if (operacaoEmAndamento.current) {
       return;
@@ -222,6 +243,7 @@ export function TelaPlanejamentos({
 
     definirErroAcao('');
 
+    focoPendente.current = acionador;
     definirAcao(novaAcao);
   }
 
@@ -239,6 +261,7 @@ export function TelaPlanejamentos({
 
 
   async function executarOperacao(
+    descricao: string,
     operacao: () => Promise<unknown>
   ): Promise<void> {
 
@@ -262,9 +285,15 @@ export function TelaPlanejamentos({
 
     } catch (erro) {
 
-      definirErroAcao(
-        obterMensagemErroPlanejamento(erro)
-      );
+      const falha = classificarFalhaEscritaEditor(erro, descricao, 'a lista');
+      const conflitoDeNome = acao?.tipo === 'criar' && erro instanceof ErroApi && erro.status === 409;
+      if (falha.exigeAtualizacao && !conflitoDeNome) {
+        definirAcao(null);
+        definirErroRecuperacao(falha.mensagem);
+        definirEstado({ situacao: 'erro' });
+      } else {
+        definirErroAcao(obterMensagemErroPlanejamento(erro));
+      }
 
     } finally {
 
@@ -288,6 +317,7 @@ export function TelaPlanejamentos({
     }
 
     void executarOperacao(
+      'criar o planejamento',
       () => criarPlanejamento({
         nome,
         id_matriz: perfil.id_matriz_ativa,
@@ -308,6 +338,7 @@ export function TelaPlanejamentos({
       acao.planejamento.id_planejamento;
 
     void executarOperacao(
+      'excluir o planejamento',
       () => excluirPlanejamento(
         idPlanejamento
       )
@@ -334,6 +365,7 @@ export function TelaPlanejamentos({
 
   function voltarAosPlanejamentos() {
 
+    focoPendente.current = true;
     definirPlanejamentoAberto(null);
 
     tentarNovamente();
@@ -376,6 +408,8 @@ export function TelaPlanejamentos({
         <div className="planejamentos-cabecalho__titulo">
 
           <h1
+            ref={tituloLista}
+            tabIndex={-1}
             id="titulo-planejamentos"
             className="titulo-pagina"
           >
@@ -407,11 +441,11 @@ export function TelaPlanejamentos({
               acao !== null ||
               !podeCriar
             }
-            onClick={() => {
+            onClick={evento => {
 
               abrirAcao({
                 tipo: 'criar',
-              });
+              }, evento.currentTarget);
 
             }}
           >
@@ -458,20 +492,22 @@ export function TelaPlanejamentos({
 
       {estado.situacao === 'erro' && (
 
-        <div className="planejamentos-estado">
+        <div className="planejamentos-estado" ref={estadoLista}>
 
           <h2>Não foi possível carregar</h2>
 
           <p role="alert">
-            Não foi possível consultar seus planejamentos.
-            Tente novamente.
+            {erroRecuperacao || 'Não foi possível consultar seus planejamentos. Tente novamente.'}
           </p>
 
           <Botao
             variante="secundario"
-            onClick={tentarNovamente}
+            onClick={() => {
+              focoPendente.current = true;
+              tentarNovamente();
+            }}
           >
-            Tentar novamente
+            {erroRecuperacao ? 'Atualizar lista' : 'Tentar novamente'}
           </Botao>
 
         </div>
@@ -513,10 +549,6 @@ export function TelaPlanejamentos({
 
                   planejamento={planejamento}
 
-                  matriz={matrizesPorId.get(
-                    planejamento.id_matriz
-                  )}
-
                   bloqueado={
                     ocupado ||
                     acao !== null
@@ -526,12 +558,12 @@ export function TelaPlanejamentos({
                     abrirPlanejamento(planejamento);
                   }}
 
-                  aoExcluir={() => {
+                  aoExcluir={acionador => {
 
                     abrirAcao({
                       tipo: 'excluir',
                       planejamento,
-                    });
+                    }, acionador);
 
                   }}
 
@@ -592,8 +624,8 @@ export function TelaPlanejamentos({
             </p>
 
             <p className="planejamento-confirmacao__aviso">
-              Todos os semestres e disciplinas deste
-              planejamento serão removidos.
+              Os semestres e os itens deste planejamento serão removidos.
+              Os dados da matriz curricular são preservados.
               Esta ação não pode ser desfeita.
             </p>
 
@@ -610,7 +642,7 @@ export function TelaPlanejamentos({
               </Botao>
 
               <Botao
-                className="planejamento-botao-excluir"
+                variante="destrutivo"
                 disabled={ocupado}
                 onClick={confirmarExclusao}
               >

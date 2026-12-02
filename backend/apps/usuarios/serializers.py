@@ -70,6 +70,8 @@ class PerfilUsuarioSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_papel(self, usuario):
+        if 'papel' in self.context:
+            return self.context['papel']
         return obter_papel_autorizado(usuario)
 
     def to_representation(self, instancia):

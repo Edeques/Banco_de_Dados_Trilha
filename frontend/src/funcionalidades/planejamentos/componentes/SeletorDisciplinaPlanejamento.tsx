@@ -1,5 +1,7 @@
 import {
+  useEffect,
   useId,
+  useRef,
   useState,
 } from 'react';
 
@@ -73,6 +75,19 @@ export function SeletorDisciplinaPlanejamento({
 }: PropriedadesSeletorDisciplina) {
 
   const idBusca = useId();
+  const campoBusca = useRef<HTMLInputElement>(null);
+  const botaoInclusao = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (ocupado || !botaoInclusao.current) return;
+
+    const botao = botaoInclusao.current;
+    botaoInclusao.current = null;
+    const foco = document.activeElement;
+    if (foco === document.body || foco === campoBusca.current?.closest('dialog')) {
+      (botao.isConnected ? botao : campoBusca.current)?.focus({ preventScroll: true });
+    }
+  }, [ocupado, planejamento]);
 
   const [busca, definirBusca] = useState('');
 
@@ -136,112 +151,111 @@ export function SeletorDisciplinaPlanejamento({
 
       <div className="catalogo-planejamento">
 
-        <p className="catalogo-planejamento__destino">
-          Adicionar ao{' '}
+        <div className="catalogo-planejamento__controles">
+          <div className="catalogo-planejamento__ferramentas">
+            <div className="catalogo-planejamento__busca">
 
-          <strong>
-            {semestre.nome}
-          </strong>
-        </p>
+              <label htmlFor={idBusca}>
+                Buscar disciplina
+              </label>
 
+              <div className="catalogo-planejamento__campo">
 
-        <div className="catalogo-planejamento__busca">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="10.5" cy="10.5" r="6.5" />
+                  <path d="m16 16 5 5" />
+                </svg>
 
-          <label htmlFor={idBusca}>
-            Buscar disciplina
-          </label>
+                <input
+                  ref={campoBusca}
+                  id={idBusca}
+                  type="search"
+                  value={busca}
+                  autoComplete="off"
+                  autoFocus
+                  disabled={ocupado}
+                  placeholder="Nome ou código da disciplina"
+                  onChange={evento => {
+                    definirBusca(evento.target.value);
+                  }}
+                />
 
-          <div className="catalogo-planejamento__campo">
+              </div>
 
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              aria-hidden="true"
+            </div>
+            <p
+              className="catalogo-planejamento__contador"
+              role="status"
             >
-              <circle cx="10.5" cy="10.5" r="6.5" />
-              <path d="m16 16 5 5" />
-            </svg>
 
-            <input
-              id={idBusca}
-              type="search"
-              value={busca}
-              autoComplete="off"
-              autoFocus
-              disabled={ocupado}
-              placeholder="Nome ou código da disciplina"
-              onChange={evento => {
-                definirBusca(evento.target.value);
-              }}
-            />
+              {resultados.length}{' '}
+
+              {resultados.length === 1
+                ? 'disciplina disponível'
+                : 'disciplinas disponíveis'}
+
+            </p>
+          </div>
+
+          <div
+            className="catalogo-planejamento__filtros"
+            role="group"
+            aria-label="Tipo de disciplina"
+          >
+
+            {FILTROS.map(opcao => (
+
+              <Botao
+                key={opcao.valor}
+                variante="secundario"
+                aria-pressed={
+                  filtro === opcao.valor
+                }
+                disabled={ocupado}
+                onClick={() => {
+                  definirFiltro(opcao.valor);
+                }}
+              >
+                {opcao.rotulo}
+              </Botao>
+
+            ))}
 
           </div>
 
-        </div>
+          <p className="catalogo-planejamento__destino">
+            Adicionar ao{' '}
 
-
-        <div
-          className="catalogo-planejamento__filtros"
-          role="group"
-          aria-label="Tipo de disciplina"
-        >
-
-          {FILTROS.map(opcao => (
-
-            <Botao
-              key={opcao.valor}
-              variante={
-                filtro === opcao.valor
-                  ? 'primario'
-                  : 'secundario'
-              }
-              aria-pressed={
-                filtro === opcao.valor
-              }
-              disabled={ocupado}
-              onClick={() => {
-                definirFiltro(opcao.valor);
-              }}
-            >
-              {opcao.rotulo}
-            </Botao>
-
-          ))}
-
-        </div>
-
-
-        <p
-          className="catalogo-planejamento__contador"
-          role="status"
-        >
-
-          {resultados.length}{' '}
-
-          {resultados.length === 1
-            ? 'disciplina disponível'
-            : 'disciplinas disponíveis'}
-
-        </p>
-
-
-        <AvisoAcesso mensagem={erro} />
-
-
-        {ocupado && (
-
-          <p
-            className="editor-planejamento__operacao"
-            role="status"
-          >
-            Adicionando disciplina...
+            <strong>
+              {semestre.nome}
+            </strong>
           </p>
+        </div>
 
+        {Boolean(erro || ocupado) && (
+          <div className="catalogo-planejamento__retorno">
+            <AvisoAcesso mensagem={erro} />
+
+
+            {ocupado && (
+
+              <p
+                className="editor-planejamento__operacao"
+                role="status"
+              >
+                Adicionando disciplina...
+              </p>
+
+            )}
+          </div>
         )}
-
 
         <div
           className="catalogo-planejamento__resultados"
@@ -312,7 +326,8 @@ export function SeletorDisciplinaPlanejamento({
                     `Adicionar ${disciplina.nome} ao ${semestre.nome}`
                   }
                   disabled={ocupado}
-                  onClick={() => {
+                  onClick={evento => {
+                    botaoInclusao.current = evento.currentTarget;
                     aoAdicionar(disciplina);
                   }}
                 >

@@ -7,6 +7,7 @@ import type {
 type VarianteBotao =
   | 'primario'
   | 'secundario'
+  | 'destrutivo'
   | 'texto';
 
 

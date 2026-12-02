@@ -48,6 +48,18 @@
 
 /* Botão de texto */
 
+.botao--destrutivo {
+  color: #992e31;
+  border-color: #e7c0c0;
+  background: #fff7f7;
+}
+
+.botao--destrutivo:not(:disabled):hover {
+  color: #7d191e;
+  border-color: #db9c9c;
+  background: #ffebec;
+}
+
 .botao--texto {
   color: var(--cor-primaria-escura);
   background-color: transparent;

@@ -2,6 +2,13 @@
    Crachá do perfil
    ================================================== */
 
+.tela-perfil > .titulo-pagina {
+  margin: 0 0 18px;
+  color: #184a2a;
+  font-size: clamp(1.45rem, 2vw, 1.8rem);
+  line-height: 1.2;
+}
+
 .perfil-cracha {
   --perfil-texto: #1d3d2b;
   --perfil-texto-secundario: #5a7062;
@@ -82,6 +89,7 @@
   font-size: 1.45rem;
   font-weight: 780;
   line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .perfil-cracha__curso {
@@ -103,7 +111,7 @@
   display: grid;
   gap: 14px;
 
-  padding: 22px;
+  padding: 18px 22px 14px;
 }
 
 .perfil-cracha__dados {
@@ -115,9 +123,9 @@
 
 .perfil-cracha__linha {
   display: grid;
-  gap: 6px;
+  gap: 5px;
 
-  padding-bottom: 12px;
+  padding-bottom: 10px;
 
   border-bottom: 1px solid var(--perfil-borda);
 }
@@ -286,7 +294,7 @@
 @media (max-width: 560px) {
 
   .perfil-cracha__conteudo {
-    padding: 18px 16px;
+    padding: 16px 16px 12px;
   }
 
   .perfil-cracha__identidade {
