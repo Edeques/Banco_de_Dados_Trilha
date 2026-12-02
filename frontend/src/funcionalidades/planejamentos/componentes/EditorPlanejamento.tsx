@@ -49,11 +49,7 @@ import {
   AvisoAcesso,
 } from '../../autenticacao/componentes/AvisoAcesso';
 
-import {
-  exigeAtualizacaoAposFalha,
-  obterMensagemErroPlanejamento,
-  obterMensagemErroPosicaoDisciplina,
-} from '../mensagensPlanejamentos';
+import { classificarFalhaEscritaEditor } from '../mensagensPlanejamentos';
 
 import {
   SeletorDisciplinaPlanejamento,
@@ -84,7 +80,7 @@ type EstadoEditor =
 
 interface OpcoesOperacao {
   manterCatalogoAberto?: boolean;
-  mensagemSucessoPosicao?: string;
+  mensagemSucesso?: string;
 }
 
 
@@ -125,6 +121,9 @@ export function EditorPlanejamento({
   ] = useState<number | null>(null);
 
   const operacaoEmAndamento = useRef(false);
+  const avisoOperacao = useRef<HTMLDivElement>(null);
+  const tituloEditor = useRef<HTMLHeadingElement>(null);
+  const restaurarFocoAposConsulta = useRef(false);
 
 
   const idPlanejamento =
@@ -199,6 +198,21 @@ export function EditorPlanejamento({
     tentativa,
   ]);
 
+  useEffect(() => {
+    if (ocupado) {
+      return;
+    }
+
+    if (recuperacaoNecessaria) {
+      avisoOperacao.current?.querySelector('button')?.focus();
+    } else if (restaurarFocoAposConsulta.current) {
+      restaurarFocoAposConsulta.current = false;
+      if (document.activeElement === document.body) {
+        tituloEditor.current?.focus({ preventScroll: true });
+      }
+    }
+  }, [ocupado, recuperacaoNecessaria]);
+
 
   function tentarNovamente() {
 
@@ -216,14 +230,25 @@ export function EditorPlanejamento({
   }
 
 
+  function escritaBloqueada() {
+    return operacaoEmAndamento.current || recuperacaoNecessaria;
+  }
+
+  function exigirRecuperacao(mensagem: string) {
+    definirSemestreParaExcluir(null);
+    definirIdSemestreCatalogo(null);
+    definirRecuperacaoNecessaria(true);
+    definirErroOperacao(mensagem);
+  }
+
   async function executarOperacao(
+    acao: string,
     operacao: () => Promise<unknown>,
-    { manterCatalogoAberto = false, mensagemSucessoPosicao }: OpcoesOperacao = {}
+    { manterCatalogoAberto = false, mensagemSucesso: confirmacao = '' }: OpcoesOperacao = {}
     ): Promise<void> {
 
     if (
-        operacaoEmAndamento.current ||
-        recuperacaoNecessaria ||
+        escritaBloqueada() ||
         estado.situacao !== 'sucesso'
     ) {
         return;
@@ -259,7 +284,7 @@ export function EditorPlanejamento({
             catalogo: estado.catalogo,
         });
 
-        definirMensagemSucesso(mensagemSucessoPosicao ?? '');
+        definirMensagemSucesso(confirmacao);
         definirSemestreParaExcluir(null);
 
 
@@ -284,24 +309,19 @@ export function EditorPlanejamento({
 
         } catch {
 
-        definirSemestreParaExcluir(null);
-
-        definirIdSemestreCatalogo(null);
-
-        definirRecuperacaoNecessaria(true);
-        definirErroOperacao(
-            'A alteração foi salva, mas o quadro não pôde ser atualizado. Atualize o quadro para continuar.'
+        exigirRecuperacao(
+            `O servidor confirmou a solicitação para ${acao}, mas o quadro não pôde ser atualizado. Atualize o quadro para continuar.`
         );
 
         }
 
     } catch (erro) {
 
-        if (mensagemSucessoPosicao) {
-          definirRecuperacaoNecessaria(exigeAtualizacaoAposFalha(erro));
-          definirErroOperacao(obterMensagemErroPosicaoDisciplina(erro));
+        const falha = classificarFalhaEscritaEditor(erro, acao);
+        if (falha.exigeAtualizacao) {
+          exigirRecuperacao(falha.mensagem);
         } else {
-          definirErroOperacao(obterMensagemErroPlanejamento(erro));
+          definirErroOperacao(falha.mensagem);
         }
 
     } finally {
@@ -319,6 +339,7 @@ export function EditorPlanejamento({
     }
 
     operacaoEmAndamento.current = true;
+    restaurarFocoAposConsulta.current = recuperacaoNecessaria;
     definirOcupado(true);
     definirFalhaRecuperacao(false);
 
@@ -340,8 +361,7 @@ export function EditorPlanejamento({
   function obterOrigemDisciplina(idItem: number, idOrigem: number) {
     if (
       estado.situacao !== 'sucesso' ||
-      operacaoEmAndamento.current ||
-      recuperacaoNecessaria ||
+      escritaBloqueada() ||
       semestreParaExcluir !== null ||
       idSemestreCatalogo !== null
     ) {
@@ -373,8 +393,9 @@ export function EditorPlanejamento({
     }
 
     void executarOperacao(
+      'mover a disciplina',
       () => movimentarItemPlanejamento(idPlanejamento, idItem, { id_semestre_planejamento: idDestino }),
-      { mensagemSucessoPosicao: `Disciplina movida para ${destino.nome}.` }
+      { mensagemSucesso: `Disciplina movida para ${destino.nome}.` }
     );
   }
 
@@ -392,8 +413,9 @@ export function EditorPlanejamento({
     }
 
     void executarOperacao(
+      'reordenar as disciplinas',
       () => reordenarItensSemestre(idPlanejamento, idSemestre, { itens }),
-      { mensagemSucessoPosicao: `Ordem das disciplinas de ${origem.nome} salva.` }
+      { mensagemSucesso: `Ordem das disciplinas de ${origem.nome} salva.` }
     );
   }
 
@@ -402,7 +424,7 @@ export function EditorPlanejamento({
 
     if (
         estado.situacao !== 'sucesso' ||
-        operacaoEmAndamento.current ||
+        escritaBloqueada() ||
         semestreParaExcluir !== null ||
         idSemestreCatalogo !== null
     ) {
@@ -431,6 +453,7 @@ export function EditorPlanejamento({
     const novaOrdem = maiorOrdem + 1;
 
     void executarOperacao(
+        'criar o semestre',
         () => criarSemestre(
         idPlanejamento,
         {
@@ -447,7 +470,7 @@ export function EditorPlanejamento({
   ) {
 
     if (
-        operacaoEmAndamento.current ||
+        escritaBloqueada() ||
         semestre.disciplinas.length > 0 ||
         idSemestreCatalogo !== null
     ) {
@@ -474,7 +497,7 @@ export function EditorPlanejamento({
 
     if (
         semestreParaExcluir === null ||
-        operacaoEmAndamento.current ||
+        escritaBloqueada() ||
         semestreParaExcluir.disciplinas.length > 0
     ) {
         return;
@@ -484,6 +507,7 @@ export function EditorPlanejamento({
         semestreParaExcluir.id_semestre_planejamento;
 
     void executarOperacao(
+        'excluir o semestre',
         () => excluirSemestre(
         idPlanejamento,
         idSemestre
@@ -498,7 +522,7 @@ export function EditorPlanejamento({
 
     if (
         estado.situacao !== 'sucesso' ||
-        operacaoEmAndamento.current ||
+        escritaBloqueada() ||
         semestreParaExcluir !== null ||
         idSemestreCatalogo !== null
     ) {
@@ -529,7 +553,7 @@ export function EditorPlanejamento({
     if (
         estado.situacao !== 'sucesso' ||
         idSemestreCatalogo === null ||
-        operacaoEmAndamento.current
+        escritaBloqueada()
     ) {
         return;
     }
@@ -588,7 +612,7 @@ export function EditorPlanejamento({
     const idSemestre = idSemestreCatalogo;
 
     void executarOperacao(
-
+        'adicionar a disciplina',
         () => adicionarItemPlanejamento(
         idPlanejamento,
         {
@@ -609,7 +633,7 @@ export function EditorPlanejamento({
 
     if (
         estado.situacao !== 'sucesso' ||
-        operacaoEmAndamento.current ||
+        escritaBloqueada() ||
         semestreParaExcluir !== null ||
         idSemestreCatalogo !== null
     ) {
@@ -630,6 +654,7 @@ export function EditorPlanejamento({
     }
 
     void executarOperacao(
+        'remover a disciplina',
         () => excluirItemPlanejamento(
         idPlanejamento,
         item.id_item_planejamento
@@ -709,6 +734,8 @@ export function EditorPlanejamento({
         <h1
           id="titulo-editor-planejamento"
           className="titulo-pagina"
+          ref={tituloEditor}
+          tabIndex={-1}
         >
           {planejamentoExibido.nome}
         </h1>
@@ -798,7 +825,7 @@ export function EditorPlanejamento({
                 semestreParaExcluir === null &&
                 idSemestreCatalogo === null && (
 
-                <div className="editor-planejamento__erro">
+                <div ref={avisoOperacao} className="editor-planejamento__erro">
 
                 <AvisoAcesso
                     mensagem={falhaRecuperacao

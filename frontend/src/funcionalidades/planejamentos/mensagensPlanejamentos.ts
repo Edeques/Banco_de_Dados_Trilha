@@ -80,26 +80,34 @@ export function obterMensagemErroPlanejamento(
 }
 
 
-export function exigeAtualizacaoAposFalha(erro: unknown): boolean {
-  return !(erro instanceof ErroApi) ||
-    [404, 408, 409].includes(erro.status) || erro.status >= 500;
-}
-
-
-export function obterMensagemErroPosicaoDisciplina(erro: unknown): string {
+export function classificarFalhaEscritaEditor(erro: unknown, acao: string) {
   const orientacao = 'Atualize o quadro antes de tentar novamente.';
+  const falha = `Não foi possível ${acao}.`;
 
-  if (erro instanceof ErroApi) {
-    if (erro.status === 404) {
-      return `O planejamento, o semestre ou a disciplina não está mais disponível. ${orientacao}`;
-    }
-
-    if (erro.status === 409) {
-      return `${obterMensagemErroPlanejamento(erro)} ${orientacao}`;
-    }
+  if (!(erro instanceof ErroApi) || erro.status === 408 || erro.status >= 500) {
+    return {
+      exigeAtualizacao: true,
+      mensagem: `Não foi possível confirmar o resultado da tentativa de ${acao}. ${orientacao}`,
+    };
   }
 
-  return exigeAtualizacaoAposFalha(erro)
-    ? `Não foi possível confirmar se a alteração foi salva. ${orientacao}`
-    : obterMensagemErroPlanejamento(erro);
+  if (erro.status === 404) {
+    return {
+      exigeAtualizacao: true,
+      mensagem: `${falha} O planejamento, o semestre ou a disciplina não está mais disponível. ${orientacao}`,
+    };
+  }
+
+  const detalhe = [400, 403, 409, 429].includes(erro.status)
+    ? obterMensagemErroPlanejamento(erro)
+    : 'O servidor rejeitou a solicitação.';
+
+  if (erro.status === 409) {
+    return {
+      exigeAtualizacao: true,
+      mensagem: `${falha} ${detalhe} ${orientacao}`,
+    };
+  }
+
+  return { exigeAtualizacao: false, mensagem: `${falha} ${detalhe}` };
 }
