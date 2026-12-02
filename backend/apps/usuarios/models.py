@@ -1,16 +1,35 @@
 from django.db import models
+from django.db.models.functions import Lower
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager
 
 
 class UsuarioManager(BaseUserManager):
+
+    @classmethod
+    def normalize_email(cls, email):
+        return super().normalize_email(email).strip().lower()
+
+    def get_by_natural_key(self, email):
+        return self.get(
+            email__iexact=self.normalize_email(email)
+        )
+
     def create_user(self, email, nome, password=None, **extra_fields):
-        if not email:
-            raise ValueError('O email é obrigatório')
         email = self.normalize_email(email)
-        user = self.model(email=email, nome=nome, **extra_fields)
-        user.set_password(password)
-        user.save(using=self._db)
-        return user
+
+        if not email:
+            raise ValueError('O e-mail é obrigatório.')
+
+        usuario = self.model(
+            email=email,
+            nome=nome,
+            **extra_fields
+        )
+
+        usuario.set_password(password)
+        usuario.save(using=self._db)
+
+        return usuario
 
 
 class Usuario(AbstractBaseUser):
@@ -28,8 +47,19 @@ class Usuario(AbstractBaseUser):
 
     objects = UsuarioManager()
 
+    @property
+    def is_active(self):
+        return self.ativo
+
     class Meta:
         db_table = 'usuario'
+
+        constraints = [
+            models.UniqueConstraint(
+                Lower('email'),
+                name='uq_usuario_email_normalizado'
+            )
+        ]
 
 
 class Aluno(models.Model):
@@ -41,9 +71,7 @@ class Aluno(models.Model):
     )
     id_matriz_ativa = models.ForeignKey(
         'matrizes.Matriz',
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
+        on_delete=models.PROTECT,
         db_column='id_matriz_ativa'
     )
 

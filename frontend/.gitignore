@@ -1,0 +1,20 @@
+# Dependências
+node_modules/
+
+# Arquivos de compilação
+dist/
+*.tsbuildinfo
+
+# Arquivos de ambiente
+.env
+.env.*
+!.env.example
+*.local
+
+# Logs
+*.log
+npm-debug.log*
+
+# Arquivos do sistema
+.DS_Store
+Thumbs.db
