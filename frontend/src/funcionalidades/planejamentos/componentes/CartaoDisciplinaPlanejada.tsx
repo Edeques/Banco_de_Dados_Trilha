@@ -1,3 +1,5 @@
+import type { DragEvent } from 'react';
+
 import {
   Botao,
 } from '../../../componentes/Botao';
@@ -15,6 +17,16 @@ interface PropriedadesCartaoDisciplina {
   item: ItemPlanejamentoApi;
   disciplina?: MatrizDisciplinaApi;
   ocupado: boolean;
+  arrastando: boolean;
+  insercao?: 'antes' | 'depois';
+  podeMover: boolean;
+  podeSubir: boolean;
+  podeDescer: boolean;
+  aoIniciarArraste: (evento: DragEvent<HTMLSpanElement>) => void;
+  aoEncerrarArraste: () => void;
+  aoMover: () => void;
+  aoSubir: () => void;
+  aoDescer: () => void;
   aoRemover: () => void;
 }
 
@@ -23,12 +35,24 @@ export function CartaoDisciplinaPlanejada({
   item,
   disciplina,
   ocupado,
+  arrastando,
+  insercao,
+  podeMover,
+  podeSubir,
+  podeDescer,
+  aoIniciarArraste,
+  aoEncerrarArraste,
+  aoMover,
+  aoSubir,
+  aoDescer,
   aoRemover,
 }: PropriedadesCartaoDisciplina) {
 
   const tipo = disciplina?.tipo.toUpperCase();
 
   const optativa = tipo === 'OPTATIVA';
+  const nomeDisciplina = disciplina?.nome ?? `item ${item.id_item_matriz}`;
+  const podeReposicionar = podeMover || podeSubir || podeDescer;
 
   const rotuloTipo =
     tipo === 'OBRIGATORIA'
@@ -40,6 +64,11 @@ export function CartaoDisciplinaPlanejada({
 
   return (
     <article
+      data-item-planejamento={item.id_item_planejamento}
+      data-insercao={insercao}
+      data-arrastando={arrastando || undefined}
+      tabIndex={-1}
+      aria-label={nomeDisciplina}
       className={
         'disciplina-planejada' +
 
@@ -56,6 +85,26 @@ export function CartaoDisciplinaPlanejada({
       <div className="disciplina-planejada__cabecalho">
 
         <span className="disciplina-planejada__codigo">
+
+          {podeReposicionar && (
+            <span
+              className="disciplina-planejada__alca"
+              draggable={!ocupado}
+              onDragStart={aoIniciarArraste}
+              onDragEnd={aoEncerrarArraste}
+              aria-hidden="true"
+              title="Arrastar disciplina"
+            >
+              <svg viewBox="0 0 16 20" width="14" height="17" fill="currentColor">
+                <circle cx="5" cy="4" r="1.5" />
+                <circle cx="11" cy="4" r="1.5" />
+                <circle cx="5" cy="10" r="1.5" />
+                <circle cx="11" cy="10" r="1.5" />
+                <circle cx="5" cy="16" r="1.5" />
+                <circle cx="11" cy="16" r="1.5" />
+              </svg>
+            </span>
+          )}
 
           {disciplina?.codigo ??
             `Item ${item.id_item_matriz}`}
@@ -76,12 +125,7 @@ export function CartaoDisciplinaPlanejada({
             variante="texto"
             className="disciplina-planejada__remover"
             title="Remover do planejamento"
-            aria-label={
-              `Remover ${
-                disciplina?.nome ??
-                `item ${item.id_item_matriz}`
-              } do planejamento`
-            }
+            aria-label={`Remover ${nomeDisciplina} do planejamento`}
             disabled={ocupado}
             onClick={aoRemover}
           >
@@ -132,6 +176,40 @@ export function CartaoDisciplinaPlanejada({
           Não foi possível localizar os dados curriculares.
         </p>
 
+      )}
+
+      {podeReposicionar && (
+        <div className="disciplina-planejada__posicao">
+          {podeMover && (
+            <Botao
+              variante="texto"
+              aria-label={`Mover ${nomeDisciplina} para outro semestre`}
+              data-acao-disciplina="mover"
+              disabled={ocupado}
+              onClick={aoMover}
+            >
+              Mover para…
+            </Botao>
+          )}
+          <Botao
+            variante="texto"
+            aria-label={`Subir ${nomeDisciplina}`}
+            data-acao-disciplina="subir"
+            disabled={ocupado || !podeSubir}
+            onClick={aoSubir}
+          >
+            Subir
+          </Botao>
+          <Botao
+            variante="texto"
+            aria-label={`Descer ${nomeDisciplina}`}
+            data-acao-disciplina="descer"
+            disabled={ocupado || !podeDescer}
+            onClick={aoDescer}
+          >
+            Descer
+          </Botao>
+        </div>
       )}
 
     </article>

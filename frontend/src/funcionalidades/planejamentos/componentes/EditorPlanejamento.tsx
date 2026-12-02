@@ -24,7 +24,11 @@ import {
   excluirSemestre,
   adicionarItemPlanejamento,
   excluirItemPlanejamento,
+  movimentarItemPlanejamento,
+  reordenarItensSemestre,
 } from '../repositorioPlanejamentos';
+
+import { ordenarDisciplinas, reordenarIdentificadores } from '../ordenacaoItens';
 
 import type {
   PlanejamentoApi,
@@ -46,7 +50,9 @@ import {
 } from '../../autenticacao/componentes/AvisoAcesso';
 
 import {
+  exigeAtualizacaoAposFalha,
   obterMensagemErroPlanejamento,
+  obterMensagemErroPosicaoDisciplina,
 } from '../mensagensPlanejamentos';
 
 import {
@@ -76,6 +82,11 @@ type EstadoEditor =
       mensagem: string;
     };
 
+interface OpcoesOperacao {
+  manterCatalogoAberto?: boolean;
+  mensagemSucessoPosicao?: string;
+}
+
 
 export function EditorPlanejamento({
   planejamento,
@@ -96,6 +107,10 @@ export function EditorPlanejamento({
 
   const [erroOperacao, definirErroOperacao] =
     useState('');
+
+  const [mensagemSucesso, definirMensagemSucesso] = useState('');
+  const [recuperacaoNecessaria, definirRecuperacaoNecessaria] = useState(false);
+  const [falhaRecuperacao, definirFalhaRecuperacao] = useState(false);
 
   const [
     semestreParaExcluir,
@@ -203,11 +218,12 @@ export function EditorPlanejamento({
 
   async function executarOperacao(
     operacao: () => Promise<unknown>,
-    manterCatalogoAberto = false
+    { manterCatalogoAberto = false, mensagemSucessoPosicao }: OpcoesOperacao = {}
     ): Promise<void> {
 
     if (
         operacaoEmAndamento.current ||
+        recuperacaoNecessaria ||
         estado.situacao !== 'sucesso'
     ) {
         return;
@@ -218,6 +234,8 @@ export function EditorPlanejamento({
     definirOcupado(true);
 
     definirErroOperacao('');
+    definirMensagemSucesso('');
+    definirFalhaRecuperacao(false);
 
     try {
 
@@ -241,6 +259,7 @@ export function EditorPlanejamento({
             catalogo: estado.catalogo,
         });
 
+        definirMensagemSucesso(mensagemSucessoPosicao ?? '');
         definirSemestreParaExcluir(null);
 
 
@@ -269,19 +288,21 @@ export function EditorPlanejamento({
 
         definirIdSemestreCatalogo(null);
 
-        definirEstado({
-            situacao: 'erro',
-            mensagem:
-            'A alteração foi realizada, mas não foi possível atualizar o planejamento. Tente carregar novamente.',
-        });
+        definirRecuperacaoNecessaria(true);
+        definirErroOperacao(
+            'A alteração foi salva, mas o quadro não pôde ser atualizado. Atualize o quadro para continuar.'
+        );
 
         }
 
     } catch (erro) {
 
-        definirErroOperacao(
-        obterMensagemErroPlanejamento(erro)
-        );
+        if (mensagemSucessoPosicao) {
+          definirRecuperacaoNecessaria(exigeAtualizacaoAposFalha(erro));
+          definirErroOperacao(obterMensagemErroPosicaoDisciplina(erro));
+        } else {
+          definirErroOperacao(obterMensagemErroPlanejamento(erro));
+        }
 
     } finally {
 
@@ -290,6 +311,90 @@ export function EditorPlanejamento({
         definirOcupado(false);
 
     }
+  }
+
+  async function atualizarQuadro() {
+    if (operacaoEmAndamento.current || estado.situacao !== 'sucesso') {
+      return;
+    }
+
+    operacaoEmAndamento.current = true;
+    definirOcupado(true);
+    definirFalhaRecuperacao(false);
+
+    try {
+      const detalhe = await consultarPlanejamento(idPlanejamento);
+      definirEstado({ ...estado, planejamento: detalhe });
+      definirErroOperacao('');
+      definirRecuperacaoNecessaria(false);
+      definirMensagemSucesso('Quadro atualizado.');
+    } catch {
+      definirFalhaRecuperacao(true);
+    } finally {
+      operacaoEmAndamento.current = false;
+      definirOcupado(false);
+    }
+  }
+
+
+  function obterOrigemDisciplina(idItem: number, idOrigem: number) {
+    if (
+      estado.situacao !== 'sucesso' ||
+      operacaoEmAndamento.current ||
+      recuperacaoNecessaria ||
+      semestreParaExcluir !== null ||
+      idSemestreCatalogo !== null
+    ) {
+      return;
+    }
+
+    return estado.planejamento.semestres.find(semestre =>
+      semestre.id_semestre_planejamento === idOrigem &&
+      semestre.disciplinas.some(item =>
+        item.id_item_planejamento === idItem && item.id_semestre_planejamento === idOrigem
+      )
+    );
+  }
+
+
+  function moverDisciplina(idItem: number, idOrigem: number, idDestino: number) {
+    if (
+      estado.situacao !== 'sucesso' || idOrigem === idDestino ||
+      !obterOrigemDisciplina(idItem, idOrigem)
+    ) {
+      return;
+    }
+
+    const destino = estado.planejamento.semestres.find(semestre =>
+      semestre.id_semestre_planejamento === idDestino
+    );
+    if (!destino) {
+      return;
+    }
+
+    void executarOperacao(
+      () => movimentarItemPlanejamento(idPlanejamento, idItem, { id_semestre_planejamento: idDestino }),
+      { mensagemSucessoPosicao: `Disciplina movida para ${destino.nome}.` }
+    );
+  }
+
+
+  function reordenarDisciplina(idItem: number, idSemestre: number, posicaoFinal: number) {
+    const origem = obterOrigemDisciplina(idItem, idSemestre);
+    if (!origem) {
+      return;
+    }
+
+    const ids = ordenarDisciplinas(origem.disciplinas).map(item => item.id_item_planejamento);
+    const itens = reordenarIdentificadores(ids, idItem, posicaoFinal);
+    if (itens === null) {
+      return;
+    }
+
+    void executarOperacao(
+      () => reordenarItensSemestre(idPlanejamento, idSemestre, { itens }),
+      { mensagemSucessoPosicao: `Ordem das disciplinas de ${origem.nome} salva.` }
+    );
   }
 
 
@@ -492,7 +597,7 @@ export function EditorPlanejamento({
         }
         ),
 
-        true
+        { manterCatalogoAberto: true }
 
     );
   }
@@ -674,15 +779,16 @@ export function EditorPlanejamento({
 
         <>
 
-            {ocupado &&
-                semestreParaExcluir === null &&
+            {semestreParaExcluir === null &&
                 idSemestreCatalogo === null && (
 
                 <p
                 className="editor-planejamento__operacao"
                 role="status"
                 >
-                Salvando alterações...
+                {ocupado
+                  ? (erroOperacao ? 'Atualizando quadro...' : 'Salvando alterações...')
+                  : mensagemSucesso}
                 </p>
 
             )}
@@ -695,13 +801,15 @@ export function EditorPlanejamento({
                 <div className="editor-planejamento__erro">
 
                 <AvisoAcesso
-                    mensagem={erroOperacao}
+                    mensagem={falhaRecuperacao
+                      ? `${erroOperacao} A tentativa de atualizar o quadro falhou.`
+                      : erroOperacao}
                 />
 
                 <Botao
                     variante="secundario"
                     disabled={ocupado}
-                    onClick={tentarNovamente}
+                    onClick={() => void atualizarQuadro()}
                 >
                     Atualizar quadro
                 </Botao>
@@ -719,6 +827,7 @@ export function EditorPlanejamento({
 
               ocupado={
                     ocupado ||
+                    recuperacaoNecessaria ||
                     semestreParaExcluir !== null ||
                     idSemestreCatalogo !== null
                 }
@@ -738,6 +847,10 @@ export function EditorPlanejamento({
               aoRemoverDisciplina={
                     removerDisciplina
                 }
+
+              aoMoverDisciplina={moverDisciplina}
+
+              aoReordenarDisciplina={reordenarDisciplina}
 
             />
 

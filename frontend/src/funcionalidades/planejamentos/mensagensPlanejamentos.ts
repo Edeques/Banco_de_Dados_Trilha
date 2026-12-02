@@ -28,6 +28,7 @@ export function obterMensagemErroPlanejamento(
         'ordem',
         'id_semestre_planejamento',
         'id_item_matriz',
+        'itens',
         'detail',
         'non_field_errors',
       ]) {
@@ -76,4 +77,29 @@ export function obterMensagemErroPlanejamento(
     'Não foi possível confirmar a operação. ' +
     'Atualize a listagem antes de tentar novamente.'
   );
+}
+
+
+export function exigeAtualizacaoAposFalha(erro: unknown): boolean {
+  return !(erro instanceof ErroApi) ||
+    [404, 408, 409].includes(erro.status) || erro.status >= 500;
+}
+
+
+export function obterMensagemErroPosicaoDisciplina(erro: unknown): string {
+  const orientacao = 'Atualize o quadro antes de tentar novamente.';
+
+  if (erro instanceof ErroApi) {
+    if (erro.status === 404) {
+      return `O planejamento, o semestre ou a disciplina não está mais disponível. ${orientacao}`;
+    }
+
+    if (erro.status === 409) {
+      return `${obterMensagemErroPlanejamento(erro)} ${orientacao}`;
+    }
+  }
+
+  return exigeAtualizacaoAposFalha(erro)
+    ? `Não foi possível confirmar se a alteração foi salva. ${orientacao}`
+    : obterMensagemErroPlanejamento(erro);
 }

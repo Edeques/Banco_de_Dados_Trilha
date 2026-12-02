@@ -810,6 +810,7 @@
 
 .disciplina-planejada {
   display: grid;
+  position: relative;
   gap: 9px;
 
   min-width: 0;
@@ -839,6 +840,9 @@
 
 
 .disciplina-planejada__codigo {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   color: var(--cor-texto-secundario);
 
   font-size: 0.7rem;
@@ -1071,6 +1075,13 @@
   font-size: 0.82rem;
 }
 
+.editor-planejamento__operacao:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
 
 .editor-planejamento__erro {
   display: flex;
@@ -1156,6 +1167,87 @@
 
   background: #fff0ee;
   color: var(--cor-erro);
+}
+
+.disciplina-planejada:focus-visible {
+  outline: 2px solid var(--cor-foco);
+  outline-offset: 2px;
+}
+
+.disciplina-planejada__alca {
+  display: inline-grid;
+  flex: 0 0 24px;
+  place-items: center;
+  height: 24px;
+  color: var(--cor-texto-secundario);
+}
+
+.disciplina-planejada__alca[draggable='true'] {
+  cursor: grab;
+}
+
+.disciplina-planejada__alca[draggable='true']:active {
+  cursor: grabbing;
+}
+
+.disciplina-planejada[data-arrastando] {
+  opacity: 0.55;
+}
+
+.semestre-planejado__disciplinas[data-alvo-arraste] {
+  background: #e9f4ec;
+  box-shadow: inset 0 0 0 2px var(--cor-primaria-escura);
+}
+
+.disciplina-planejada[data-insercao]::after {
+  position: absolute;
+  inset-inline: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--cor-primaria-escura);
+  pointer-events: none;
+  content: '';
+}
+
+.disciplina-planejada[data-insercao='antes']::after {
+  top: -6px;
+}
+
+.disciplina-planejada[data-insercao='depois']::after {
+  bottom: -6px;
+}
+
+.disciplina-planejada__posicao {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.disciplina-planejada__posicao > .botao {
+  min-height: 34px;
+  padding: 4px 6px;
+  font-size: 0.78rem;
+}
+
+.planejamento-movimentacao,
+.planejamento-movimentacao label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.planejamento-movimentacao {
+  gap: 14px;
+}
+
+.planejamento-movimentacao select {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 1px solid var(--cor-borda);
+  border-radius: 6px;
+  color: var(--cor-texto);
+  background: var(--cor-superficie);
 }
 
 
