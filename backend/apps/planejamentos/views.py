@@ -3,6 +3,8 @@ from contextlib import nullcontext
 from django.core.exceptions import (
     ValidationError as DjangoValidationError
 )
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 
 from rest_framework import status
 from rest_framework.views import APIView
@@ -55,6 +57,7 @@ class ListaPlanejamentosView(APIView):
 
     permission_classes = [SomenteAluno]
 
+    @method_decorator(never_cache)
     def get(self, request):
         planejamentos = listar_planejamentos(
             request.user
@@ -104,6 +107,7 @@ class DetalhePlanejamentoView(APIView):
 
     permission_classes = [SomenteAluno]
 
+    @method_decorator(never_cache)
     def get(self, request, id_planejamento):
         planejamento = obter_detalhe_planejamento(
             request.user,
@@ -311,6 +315,7 @@ class ListaItensPlanejamentoView(APIView):
 
     permission_classes = [SomenteAluno]
 
+    @method_decorator(never_cache)
     def get(self, request, id_planejamento):
         itens = listar_itens_planejamento(
             request.user,

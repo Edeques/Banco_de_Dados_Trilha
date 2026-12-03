@@ -10,6 +10,7 @@ import { AvisoAcesso } from '../funcionalidades/autenticacao/componentes/AvisoAc
 
 import {
   restaurarSessao,
+  obterIdentidadeSessao,
   sair,
 } from '../funcionalidades/autenticacao/sessao';
 
@@ -45,7 +46,7 @@ export function App() {
 
     return (
       <AreaAutenticada
-        key={sessao.perfil.id_usuario}
+        key={obterIdentidadeSessao()}
         perfil={sessao.perfil}
         aoSair={sair}
       />

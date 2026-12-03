@@ -3,6 +3,7 @@ from django.urls import path, include
 
 
 urlpatterns = [
+    path('api/v1/me/progresso/', include('apps.progresso.urls')),
     path(
         'admin/',
         admin.site.urls

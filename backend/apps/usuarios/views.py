@@ -21,10 +21,12 @@ from .serializers import (
     PerfilUsuarioSerializer,
     LoginSerializer,
     RenovacaoTokenSerializer,
-    EdicaoPerfilSerializer
+    EdicaoPerfilSerializer,
+    TrocaMatrizAtivaSerializer,
 )
 
-from .permissoes import UsuarioTrilhaAutenticado, obter_papel_da_requisicao
+from .permissoes import SomenteAluno, UsuarioTrilhaAutenticado, obter_papel_da_requisicao
+from .vinculo_academico import trocar_matriz_ativa
 from .excecoes import ConflitoEmail
 from .servicos import (
     cadastrar_aluno,
@@ -151,3 +153,14 @@ class PerfilUsuarioView(APIView):
             resposta.data,
             status=status.HTTP_200_OK
         )
+
+
+class MatrizAtivaView(APIView):
+    permission_classes = [SomenteAluno]
+
+    def patch(self, request):
+        serializador = TrocaMatrizAtivaSerializer(data=request.data)
+        serializador.is_valid(raise_exception=True)
+        aluno = trocar_matriz_ativa(request.user, **serializador.validated_data)
+        resposta = PerfilUsuarioSerializer(request.user, context={'papel': 'ALUNO', 'aluno': aluno})
+        return Response(resposta.data)

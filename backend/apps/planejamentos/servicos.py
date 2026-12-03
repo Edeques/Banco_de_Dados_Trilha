@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import Max, Prefetch
+from django.db.models import F, Max, Prefetch
 from django.shortcuts import get_object_or_404
 from django.core.exceptions import ValidationError
 
@@ -21,21 +21,29 @@ from .models import (
 def listar_planejamentos(usuario):
     return Planejamento.objects.filter(
         id_aluno_id=usuario.pk,
-        id_matriz__id_curso_id=usuario.id_curso_id
+        id_matriz__id_curso_id=usuario.id_curso_id,
+        id_matriz_id=F('id_aluno__id_matriz_ativa_id'),
     ).order_by(
         '-atualizado_em',
         '-id_planejamento'
     )
 
 
+def _bloquear_aluno(usuario):
+    return get_object_or_404(
+        Aluno.objects.select_for_update().only('id_matriz_ativa'),
+        pk=usuario.pk,
+    )
+
+
 def obter_planejamento(usuario, id_planejamento, bloquear=False):
-    planejamentos = listar_planejamentos(usuario)
-
     if bloquear:
-        planejamentos = planejamentos.select_for_update(
-            of=('self',)
-        )
+        # Sincroniza com a troca de matriz antes de validar e bloquear o plano.
+        _bloquear_aluno(usuario)
 
+    planejamentos = listar_planejamentos(usuario)
+    if bloquear:
+        planejamentos = planejamentos.select_for_update(of=('self',))
     return get_object_or_404(
         planejamentos,
         pk=id_planejamento
@@ -74,10 +82,7 @@ def obter_detalhe_planejamento(usuario, id_planejamento):
 @transaction.atomic
 def criar_planejamento(usuario, nome, id_matriz):
 
-    aluno = get_object_or_404(
-        Aluno.objects.select_for_update(),
-        pk=usuario.pk
-    )
+    aluno = _bloquear_aluno(usuario)
 
     if id_matriz != aluno.id_matriz_ativa_id:
 
@@ -530,15 +535,7 @@ def reordenar_itens_semestre(
 
     # Obter e bloquear o planejamento do aluno
 
-    planejamento = get_object_or_404(
-        Planejamento.objects
-        .filter(
-            id_aluno_id=usuario.pk,
-            id_matriz__id_curso_id=usuario.id_curso_id
-        )
-        .select_for_update(of=('self',)),
-        pk=id_planejamento
-    )
+    planejamento = obter_planejamento(usuario, id_planejamento, bloquear=True)
 
 
     # Verificar se o semestre pertence ao planejamento

@@ -78,7 +78,7 @@ class PerfilUsuarioSerializer(serializers.ModelSerializer):
         dados = super().to_representation(instancia)
 
         if dados['papel'] == 'ALUNO':
-            aluno = Aluno.objects.get(
+            aluno = self.context.get('aluno') or Aluno.objects.get(
                 id_usuario=instancia
             )
 
@@ -154,11 +154,7 @@ class RenovacaoTokenSerializer(serializers.Serializer):
 
 
 
-class EdicaoPerfilSerializer(serializers.Serializer):
-
-    nome = serializers.CharField(
-        max_length=255
-    )
+class EdicaoDadosUsuarioSerializer(serializers.Serializer):
 
     def validate(self, dados):
         campos_invalidos = (
@@ -172,3 +168,12 @@ class EdicaoPerfilSerializer(serializers.Serializer):
             })
 
         return dados
+
+
+class EdicaoPerfilSerializer(EdicaoDadosUsuarioSerializer):
+    nome = serializers.CharField(max_length=255)
+
+
+class TrocaMatrizAtivaSerializer(EdicaoDadosUsuarioSerializer):
+    id_matriz_ativa = serializers.IntegerField(min_value=1, max_value=2147483647)
+    id_matriz_anterior = serializers.IntegerField(min_value=1, max_value=2147483647)

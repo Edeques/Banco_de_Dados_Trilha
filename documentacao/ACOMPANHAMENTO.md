@@ -2,11 +2,11 @@
 
 ## Metodologia
 
-Cada história é implementada e validada como uma unidade. As subetapas organizam o desenvolvimento e os testes, com uma rodada de aceitação ao final da história antes do início da próxima.
+Cada etapa segue para aceitação antes de começar a próxima. Por decisão do responsável, US-02, US-06, US-07, US-08, US-09 e US-14 formam um único bloco com uma rodada de aceitação.
 
 ## Ordem das histórias
 
-US-01 → US-03 → US-02 → US-06 → US-09 → US-07 → US-08 → US-10 → US-05 → US-11 → US-14 → US-04 → US-13 → US-12.
+US-01 → US-03 → bloco US-02, US-06, US-07, US-08, US-09 e US-14 → US-04 → US-10 → US-05 → US-11 → US-13 → US-12.
 
 ## US-01 — Planejamento acadêmico
 
@@ -97,7 +97,7 @@ Integrada à `main` no commit `467b7d4`. A aceitação manual final, a execuçã
 
 ## US-03 — Cadastro e gerenciamento de matrizes curriculares
 
-Implementada na branch `desenvolvimento/us-03` e aguardando aceitação.
+Integrada à `main` no merge `1eb87621c884822c76a451eba1b7ae2a85837bf0`, base da branch `desenvolvimento/fluxograma-aluno`. A migração `matrizes.0003_remover_versao` foi aplicada com sucesso ao banco autorizado, conforme confirmação do responsável. Os refinamentos visuais restantes foram adiados pelo responsável. As pendências de integração em PostgreSQL isolado continuam registradas abaixo.
 
 ### Regras implementadas
 
@@ -150,6 +150,62 @@ Em `acoes`, `null` indica ação disponível e uma mensagem indica o motivo do b
 - Criação e edição compartilham a seção Dados gerais e os campos compactos. A criação abre o detalhe com o ID devolvido pela API. A lista de disciplinas e o painel de pré-requisitos retomam a composição visual da referência. Os formulários usam o aviso existente e indicadores de foco e erro próprios.
 - Os 44 testes frontend passaram, incluindo os 38 anteriores e seis cenários de reaproveitamento e vigência. TypeScript e build Vite passaram. Em Edge headless a 390 px, com API simulada em localhost, passaram a navegação de Ofertas, o aviso de vigência, a confirmação e cancelamento de reaproveitamento, o descarte de resposta antiga, a seleção de pré-requisito, a validação com foco e a abertura do detalhe após criação.
 - `manage.py check`, `manage.py makemigrations --check --dry-run` e cinco testes sem banco passaram novamente. Dois testes adicionais de integração cobrem a gravação concorrente entre consulta e associação e a confirmação de ID incompatível. Eles aguardam execução em PostgreSQL isolado.
+
+## US-02, US-06, US-07, US-08, US-09 e US-14 — Matriz ativa e progresso do aluno
+
+As seis histórias estão **aguardando uma única rodada de aceitação**. A US-04 será a próxima implementação após a aceitação deste bloco.
+
+- **US-02.** O Perfil permite escolher outra matriz vigente do curso. A confirmação apresenta a origem, o destino e a preservação do histórico. Uma matriz ativa arquivada continua utilizável até o aluno trocar seu vínculo. A troca atualiza a sessão e a elegibilidade para criar planejamentos. Cada planejamento mantém a matriz original.
+- **US-06 e US-07.** O fluxograma organiza obrigatórias por semestre e optativas selecionadas em Minhas optativas. O foco destaca as relações transitivas nos modos Caminho completo, Pré-requisitos e Disciplinas posteriores. O painel de detalhes informa ementa, carga horária, requisitos e situação. As setas contornam colunas intermediárias e são recalculadas com a geometria do painel e o zoom. O mapa acompanha a tela cheia nativa quando disponível e usa ampliação por CSS como alternativa.
+- **US-08 e US-09.** As regras acadêmicas usam o currículo atual e os registros do aluno. Os estados persistidos são CURSADA, CURSANDO e A_CURSAR. Uma disciplina A_CURSAR é liberada quando todos os pré-requisitos estão cursados e o mínimo de créditos está satisfeito. O painel indica requisitos pendentes em registros históricos sem alterar a situação registrada. Uma correção pode melhorar o progresso mesmo quando há outra pendência histórica. A retirada de uma conclusão exige revisar antes qualquer dependente direto cursando ou cursado, e não pode aumentar o déficit de créditos de outra disciplina nessas condições.
+- **US-14.** Escolher uma optativa registra a intenção de cursá-la. Optativas cursadas ou cursando aparecem selecionadas e só podem ser removidas da seleção depois de voltar a A_CURSAR. A meta conta conclusões e a lista aceita escolhas acima dela. O planejamento continua independente dessas escolhas.
+- **Coordenação.** A sessão abre em Gestão de matrizes curriculares. O cabeçalho mantém conta, curso e saída. A ação Gestão de ofertas continua acessível. A navegação do aluno mantém Fluxograma, Matrícula, Planejar e Perfil.
+
+### Contratos e sincronização
+
+Os caminhos usam o prefixo `/api/v1`. As novas rotas usam `SomenteAluno` e identificam o aluno pela conta autenticada.
+
+| Método e caminho | Entrada e resposta |
+| --- | --- |
+| `PATCH /me/matriz-ativa/` | Recebe `id_matriz_anterior` e `id_matriz_ativa`. Confere o vínculo esperado e o destino vigente do curso. Retorna o perfil confirmado com HTTP 200. |
+| `GET /me/progresso/` | Retorna `matriz`, `disciplinas`, `resumo` e `bloqueado_por_oferta`. Disciplinas trazem `id_item_matriz`, código, nome, ementa, semestre, créditos, horas, tipo, mínimo de créditos, IDs de pré-requisitos e IDs pendentes, créditos elegíveis, situação, seleção e indicador de inconsistência. |
+| `PATCH /me/progresso/disciplinas/{id_item_matriz}/` | Aceita `situacao` canônica. Retorna a visão de progresso confirmada. |
+| `PATCH /me/progresso/optativas/{id_item_matriz}/` | Aceita `optativa_selecionada` booleana. Retorna a mesma visão de progresso. A situação acadêmica do item permanece independente. |
+
+- O contrato anterior de `GET /me/` e de alteração de nome em `PATCH /me/` continua disponível. Erros de validação retornam HTTP 400. Matriz esperada divergente, item fora da matriz ativa e bloqueio de escrita por oferta retornam HTTP 409.
+- A regra de oferta efetiva é compartilhada com a US-03. O curso deve ter uma oferta PUBLICADA com encerramento ausente ou posterior à hora da consulta. A oferta efetiva impede trocar matriz ou alterar situação. Selecionar ou remover uma optativa A_CURSAR continua permitido.
+- A US-03 e as novas escritas usam o serviço de ofertas para adquirir `FOR NO KEY UPDATE` no curso. As novas escritas adquirem depois o bloqueio do aluno e releem o vínculo. A trava do curso estabiliza matriz, itens, pré-requisitos e oferta durante essas escritas. Essas operações seguem curso → aluno e dispensam travas explícitas adicionais em matriz ou itens. A ordem de criação e inclusão de itens em planejamentos permanece como documentada na US-03. Na US-05, as escritas de oferta devem adquirir a mesma trava de curso antes de validar e gravar a oferta.
+- Fluxograma e Perfil compartilham um snapshot por identidade da sessão, matriz ativa e revisão do vínculo. O cache em memória tem validade de 30 segundos. Alterações válidas usam a resposta do servidor. Trocar o vínculo invalida o progresso e o catálogo privado. Após um resultado incerto ou conflito, a interface exige uma nova leitura antes de outra escrita e preserva o resultado confirmado do servidor. Uma leitura que encontra outra matriz sincroniza o perfil por `GET /me/`.
+- Abas e navegadores não recebem atualizações em tempo real. Fluxograma e Perfil reconsultam ao voltar à aba e permitem recuperar erros e atualizar o bloqueio por oferta. Uma aba aberta pode exibir dados anteriores até uma nova leitura. O servidor revalida todas as escritas com o vínculo e a oferta atuais.
+
+### Fórmulas e modelagem
+
+- Créditos concluídos e horas cumpridas somam os valores curriculares atuais de todos os itens CURSADA da matriz ativa, cada item uma vez. Optativas concluídas acima da meta continuam nesses totais. Horas iguais a zero são contabilizadas como zero. A elegibilidade desconta os créditos do próprio item quando ele já está CURSADA.
+- O percentual geral mede cumprimento por quantidade. O numerador é obrigatórias concluídas mais o menor valor entre optativas concluídas e a meta. O denominador é o total de obrigatórias mais a meta. O resultado é arredondado para baixo. Quando o denominador é zero, o currículo está 100% cumprido. O Perfil mostra as horas efetivamente cumpridas, sem projetar a carga total das optativas que o aluno ainda pode escolher.
+- A migração `progresso.0002_selecao_optativas` acrescenta `optativa_selecionada` com padrão falso e preenche as optativas CURSADA ou CURSANDO. As referências locais do banco declaram `situacao` como texto sem enumeração. A migração verifica os valores existentes antes de criar `chk_progresso_situacao` e interrompe a transação com os valores divergentes e suas contagens para revisão, se necessário. A atualização preserva IDs, datas, situações e vínculos.
+- A ausência de linha representa A_CURSAR. Leituras e operações idempotentes dispensam inserir linhas. Ao desmarcar uma optativa, a linha existente é preservada, inclusive quando estiver a cursar. As proteções de progresso da US-03 continuam impedindo a exclusão física de itens ou matrizes com esses vínculos.
+- Reverter a `0002` para `0001` remove o campo de seleção e sua informação independente, além da nova restrição de situação. As linhas e situações existentes permanecem. Reaplicar a migração recupera somente as seleções deriváveis das optativas CURSADA ou CURSANDO.
+
+### Validação, implantação e aceitação
+
+- Todos os componentes e estilos solicitados de `referencia-prototipo/src` foram consultados, incluindo a ordem em `main.tsx`. As verificações de interface usaram os componentes do Trilha com API simulada.
+- Em `frontend/`, passaram `npm run verificar`, `npm run testar` (55 testes, incluindo os 44 anteriores) e `npm run build` (86 módulos). `node ferramentas/testar-fluxograma-navegador.mjs` passou no Edge headless com API local simulada. Cobriu confirmação e cancelamento de troca, matriz arquivada, os três modos de setas, zoom, ampliação alternativa à tela cheia, situação, zero horas, edição de seleção durante oferta, resumo do Perfil, responsividade a 390 px e navegação da Coordenação. O teste usa o Edge instalado por padrão. Pode-se indicar outro executável compatível com `TRILHA_TESTE_NAVEGADOR`.
+- Com `config.settings_isolado` e PostgreSQL desabilitado, passaram `manage.py check`, `manage.py makemigrations --check --dry-run` e 11 testes sem banco. O grafo, a dependência de `matrizes.0003` e o estado final de `progresso.0002` foram verificados com `MigrationLoader(None)`.
+- Sete testes de integração da API estão preparados e aguardam PostgreSQL isolado, descartável e autorizado. Nesse ambiente, em `backend/`, executar `python manage.py test apps.progresso.tests.ProgressoAPITest --settings=config.settings_isolado`. As pendências de integração, concorrência real e aceitação da US-01 e da US-03 continuam conforme os registros anteriores.
+- No ambiente autorizado, o responsável pode conferir os valores preexistentes com `SELECT situacao, COUNT(*) FROM progresso GROUP BY situacao ORDER BY situacao;`. Em `backend/`, verificar o plano com `python manage.py migrate progresso 0002_selecao_optativas --plan` e, após a revisão, aplicar com `python manage.py migrate progresso 0002_selecao_optativas`. A migração deve anteceder a execução do backend desta entrega no ambiente de aceitação. O plano do banco autorizado, a aplicação da migração, a tela cheia nativa e a aceitação manual permanecem pendentes.
+- Roteiro único de aceitação. Entrar como coordenador, verificar a Gestão de matrizes e abrir Ofertas. Entrar como aluno com duas matrizes vigentes no mesmo curso, registrar progresso, selecionar optativas e criar ou abrir um planejamento. Testar cancelamento e confirmação da troca no Perfil, conferir Fluxograma e Planejar e voltar à matriz original para confirmar a restauração da visualização do histórico. Usar teclado e tela estreita para selecionar cartões, alternar os três caminhos, abrir detalhes e testar zoom e tela cheia. Verificar pré-requisitos, crédito mínimo, proteção contra retirada de conclusão, totais e meta. Com oferta publicada preparada no ambiente autorizado, conferir bloqueio de situação e matriz, seleção de A_CURSAR permitida e desbloqueio após prazo, encerramento ou cancelamento. Em duas abas, verificar a atualização ao voltar e a rejeição segura de escrita desatualizada.
+
+### Correção de aceitação — Planejar por matriz ativa
+
+- A listagem, o detalhe e as operações de planejamento usam a matriz ativa do aluno. Planos de outras matrizes retornam HTTP 404 nas rotas de detalhe, semestres e itens. Os dados permanecem na matriz original e voltam a ficar disponíveis quando ela se torna ativa novamente. Uma matriz ativa arquivada permite consultar e editar os planos existentes. Criar um plano continua exigindo uma matriz ativa VIGENTE.
+- A criação mantém a ordem aluno → matriz. As demais escritas bloqueiam primeiro o aluno, revalidam a matriz ativa e só então bloqueiam o planejamento e, quando necessário, o item curricular. A troca de matriz mantém a ordem curso → aluno. As proteções de vínculos históricos da US-03 continuam valendo.
+- Ao confirmar a mudança na sessão, Planejar descarta lista, seleção, detalhe e respostas pendentes do vínculo anterior. As leituras de planejamentos enviam `Cache-Control: no-store`. Fluxograma e Perfil continuam sincronizados pela sessão.
+- Passaram `npm run verificar`, `npm run testar` (58 testes, incluindo os 55 anteriores) e `npm run build`. Com `config.settings_isolado` e PostgreSQL desabilitado, passaram `manage.py check`, `manage.py makemigrations --check --dry-run` e 13 testes sem banco. Os três novos testes de integração de Planejar aguardam PostgreSQL isolado, descartável e autorizado.
+- Por decisão do responsável, os refinamentos visuais e os demais testes manuais seguem adiados. Na próxima rodada de aceitação, resta conferir no navegador a listagem após a troca, o bloqueio do acesso direto a um plano da matriz anterior e a recuperação do plano original ao retornar. A US-04 continua prevista após a aceitação do bloco.
+
+### Decisão futura para US-05 e US-11 — Optativas na matrícula
+
+A consulta de ofertas deve considerar todas as optativas ofertadas que pertencem à matriz ativa do aluno. A elegibilidade deve aplicar pré-requisitos, créditos mínimos, situação acadêmica e as demais regras de matrícula. Uma optativa ofertada e elegível fica disponível mesmo sem seleção no fluxograma. Uma optativa selecionada que esteja fora da oferta fica indisponível para matrícula. O campo `optativa_selecionada` é independente da oferta e fica fora dos critérios de filtragem e elegibilidade.
 
 ## Ferramentas de desenvolvimento
 

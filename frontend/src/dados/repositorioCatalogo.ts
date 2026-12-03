@@ -3,6 +3,7 @@ import { CacheConsultas } from '../infraestrutura/cacheConsultas';
 
 import {
   observarSessao,
+  obterContextoAcademico,
   obterIdentidadeSessao,
   requisitarAutenticado,
 } from '../funcionalidades/autenticacao/sessao';
@@ -47,10 +48,10 @@ const matrizesPublicas = new CacheConsultas<MatrizApi[]>();
 const matrizesPrivadas = new CacheConsultas<MatrizApi[]>();
 const catalogosPrivados = new CacheConsultas<MatrizDisciplinaApi[]>();
 
-let identidadeCache = obterIdentidadeSessao();
+let identidadeCache = obterContextoAcademico() ?? obterIdentidadeSessao();
 
 observarSessao(() => {
-  const identidade = obterIdentidadeSessao();
+  const identidade = obterContextoAcademico() ?? obterIdentidadeSessao();
   if (identidade !== identidadeCache) {
     identidadeCache = identidade;
     invalidarVinculosDeMatrizes();
@@ -75,7 +76,7 @@ function rotaMatrizes(idCurso: number): string {
 }
 
 function chavePrivada(idRecurso: number): string {
-  const identidade = obterIdentidadeSessao();
+  const identidade = obterContextoAcademico() ?? obterIdentidadeSessao();
   if (identidade === null) {
     throw new Error('É necessário estar autenticado.');
   }

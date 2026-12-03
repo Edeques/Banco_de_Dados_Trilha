@@ -1,5 +1,7 @@
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, call, patch
 
+from django.test import SimpleTestCase
 from rest_framework.test import APIClient, APITestCase
 
 from apps.cursos.models import Curso
@@ -10,25 +12,50 @@ from apps.usuarios.servicos import obter_papel
 
 from .models import ItemPlanejamento, Planejamento, SemestrePlanejamento
 from .serializers import SemestrePlanejamentoSerializer
-from .servicos import reordenar_itens_semestre
+from .servicos import listar_planejamentos, obter_planejamento, reordenar_itens_semestre
+
+
+class EscopoPlanejamentosTest(SimpleTestCase):
+    def test_listagem_compara_matriz_do_plano_com_vinculo_atual_no_banco(self):
+        usuario = SimpleNamespace(pk=1, id_curso_id=2)
+        filtros = listar_planejamentos(usuario).query.where.children
+        comparacao = next(filtro for filtro in filtros if hasattr(filtro.rhs, 'target'))
+        self.assertEqual(comparacao.lhs.target, Planejamento._meta.get_field('id_matriz'))
+        self.assertEqual(comparacao.rhs.target, Aluno._meta.get_field('id_matriz_ativa'))
+
+    def test_escrita_bloqueia_o_aluno_antes_de_consultar_e_bloquear_o_plano(self):
+        usuario = SimpleNamespace(pk=1, id_curso_id=2)
+        ordem = Mock()
+        with (
+            patch('apps.planejamentos.servicos._bloquear_aluno', ordem.aluno),
+            patch('apps.planejamentos.servicos.listar_planejamentos', ordem.listagem),
+            patch('apps.planejamentos.servicos.get_object_or_404', ordem.obter),
+        ):
+            obter_planejamento(usuario, 7, bloquear=True)
+        self.assertEqual(ordem.mock_calls, [
+            call.aluno(usuario),
+            call.listagem(usuario),
+            call.listagem().select_for_update(of=('self',)),
+            call.obter(ordem.listagem.return_value.select_for_update.return_value, pk=7),
+        ])
 
 
 class EscritasPlanejamentoTest(APITestCase):
     @classmethod
     def setUpTestData(cls):
         curso = Curso.objects.create(codigo='US01', nome='Curso de teste')
-        matriz_ativa = Matriz.objects.create(
+        cls.outra_matriz = Matriz.objects.create(
             id_curso=curso, titulo='Atual', ano=2026, status='VIGENTE'
         )
         cls.matriz = Matriz.objects.create(
             id_curso=curso, titulo='Original', ano=2025, status='ARQUIVADA'
         )
         cls.usuario = Usuario.objects.create_user('aluno@example.invalid', 'Aluno', id_curso=curso)
-        aluno = Aluno.objects.create(id_usuario=cls.usuario, id_matriz_ativa=matriz_ativa)
+        aluno = Aluno.objects.create(id_usuario=cls.usuario, id_matriz_ativa=cls.matriz)
         cls.coordenador = Usuario.objects.create_user('coord@example.invalid', 'Coord', id_curso=curso)
         Coordenador.objects.create(id_usuario=cls.coordenador)
         cls.outro_aluno = Usuario.objects.create_user('outro@example.invalid', 'Outro', id_curso=curso)
-        Aluno.objects.create(id_usuario=cls.outro_aluno, id_matriz_ativa=matriz_ativa)
+        Aluno.objects.create(id_usuario=cls.outro_aluno, id_matriz_ativa=cls.outra_matriz)
         cls.plano = Planejamento.objects.create(id_aluno=aluno, id_matriz=cls.matriz, nome='Plano')
         cls.origem = SemestrePlanejamento.objects.create(id_planejamento=cls.plano, nome='Origem', ordem=1)
         cls.destino = SemestrePlanejamento.objects.create(id_planejamento=cls.plano, nome='Destino', ordem=2)
@@ -145,3 +172,81 @@ class EscritasPlanejamentoTest(APITestCase):
         self.client.force_authenticate(self.outro_aluno)
         self.assertEqual(self.adicionar(self.curriculo[0]).status_code, 404)
         self.assertEqual(self.client.get(f'/api/v1/matrizes/{self.matriz.pk}/disciplinas/').status_code, 404)
+
+    def test_troca_filtra_listagem_e_restaura_plano_original_ao_retornar(self):
+        Matriz.objects.filter(pk=self.matriz.pk).update(status='VIGENTE')
+        outro_plano = Planejamento.objects.create(
+            id_aluno_id=self.usuario.pk, id_matriz=self.outra_matriz, nome='Plano da outra matriz',
+        )
+        self.assertEqual(self.adicionar(self.curriculo[0]).status_code, 201)
+        detalhe_original = self.client.get(self.rota).data
+
+        def ids_listados():
+            resposta = self.client.get('/api/v1/me/planejamentos/')
+            self.assertIn('no-store', resposta.headers['Cache-Control'])
+            return [plano['id_planejamento'] for plano in resposta.data['resultados']]
+
+        def trocar(origem, destino):
+            resposta = self.client.patch('/api/v1/me/matriz-ativa/', {
+                'id_matriz_anterior': origem.pk, 'id_matriz_ativa': destino.pk,
+            }, format='json')
+            self.assertEqual(resposta.status_code, 200, resposta.data)
+
+        self.assertEqual(ids_listados(), [self.plano.pk])
+        trocar(self.matriz, self.outra_matriz)
+        self.assertEqual(ids_listados(), [outro_plano.pk])
+        self.assertEqual(self.client.get(self.rota).status_code, 404)
+        self.assertEqual(Planejamento.objects.get(pk=self.plano.pk).id_matriz_id, self.matriz.pk)
+
+        trocar(self.outra_matriz, self.matriz)
+        self.assertEqual(ids_listados(), [self.plano.pk])
+        resposta = self.client.get(self.rota)
+        self.assertIn('no-store', resposta.headers['Cache-Control'])
+        self.assertEqual(resposta.data, detalhe_original)
+
+    def test_bloqueia_todas_as_rotas_do_plano_de_matriz_inativa(self):
+        item = ItemPlanejamento.objects.create(
+            id_semestre_planejamento=self.origem, id_item_matriz=self.curriculo[0], ordem=1,
+        )
+        Aluno.objects.filter(pk=self.usuario.pk).update(id_matriz_ativa=self.outra_matriz)
+        origem = f'{self.rota}semestres/{self.origem.pk}/'
+        disciplina = f'{self.rota}disciplinas/{item.pk}/'
+        operacoes = (
+            ('get', self.rota, None),
+            ('get', f'{self.rota}disciplinas/', None),
+            ('patch', self.rota, {'nome': 'Alterado'}),
+            ('delete', self.rota, None),
+            ('post', f'{self.rota}semestres/{self.parametro}', {'nome': 'Novo', 'ordem': 3}),
+            ('patch', origem, {'nome': 'Alterado'}),
+            ('delete', f'{self.rota}semestres/{self.destino.pk}/', None),
+            ('post', f'{self.rota}disciplinas/{self.parametro}', {
+                'id_semestre_planejamento': self.origem.pk, 'id_item_matriz': self.curriculo[1].pk,
+            }),
+            ('patch', disciplina, {'id_semestre_planejamento': self.destino.pk}),
+            ('delete', disciplina, None),
+            ('put', f'{origem}ordenacao/{self.parametro}', {'itens': [item.pk]}),
+        )
+        for metodo, rota, corpo in operacoes:
+            with self.subTest(metodo=metodo, rota=rota):
+                requisitar = getattr(self.client, metodo)
+                resposta = requisitar(rota) if corpo is None else requisitar(rota, corpo, format='json')
+                self.assertEqual(resposta.status_code, 404)
+        self.plano.refresh_from_db()
+        self.assertEqual(self.plano.nome, 'Plano')
+        self.assertEqual(list(self.plano.semestreplanejamento_set.order_by('ordem').values_list('pk', flat=True)),
+                         [self.origem.pk, self.destino.pk])
+        item.refresh_from_db()
+        self.assertEqual(item.id_semestre_planejamento_id, self.origem.pk)
+        self.assertEqual(ItemPlanejamento.objects.count(), 1)
+
+    def test_criacao_exige_matriz_ativa_e_vigente(self):
+        rota = '/api/v1/me/planejamentos/'
+
+        def criar(matriz):
+            return self.client.post(rota, {'nome': 'Novo plano', 'id_matriz': matriz.pk}, format='json')
+
+        self.assertEqual(self.client.get(self.rota).status_code, 200)
+        self.assertEqual(criar(self.matriz).status_code, 400)
+        self.assertEqual(criar(self.outra_matriz).status_code, 400)
+        Aluno.objects.filter(pk=self.usuario.pk).update(id_matriz_ativa=self.outra_matriz)
+        self.assertEqual(criar(self.outra_matriz).status_code, 201)

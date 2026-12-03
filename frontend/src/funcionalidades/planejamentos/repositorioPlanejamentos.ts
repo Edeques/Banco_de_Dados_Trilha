@@ -1,7 +1,11 @@
 import {
+  observarSessao,
+  obterContextoAcademico,
+  obterEstadoSessao,
   obterIdentidadeSessao,
   requisitarAutenticado,
 } from '../autenticacao/sessao';
+import { ErroApi, type OpcoesApi } from '../../infraestrutura/api';
 
 import {
   consultarDisciplinasMatriz,
@@ -28,6 +32,51 @@ import type {
 const ROTA_PLANEJAMENTOS =
   '/me/planejamentos/';
 const INCLUIR_PLANEJAMENTO = '?incluir_planejamento=1';
+
+function obterContextoPlanejamentos() {
+  return obterContextoAcademico() ?? obterIdentidadeSessao();
+}
+
+let contextoPlanejamentos = obterContextoPlanejamentos();
+let controladorPlanejamentos = new AbortController();
+
+observarSessao(() => {
+  const contexto = obterContextoPlanejamentos();
+  if (contexto === contextoPlanejamentos) return;
+  const anterior = controladorPlanejamentos;
+  contextoPlanejamentos = contexto;
+  controladorPlanejamentos = new AbortController();
+  anterior.abort();
+});
+
+function sinalDosPlanejamentos(signal?: AbortSignal) {
+  const vinculo = controladorPlanejamentos.signal;
+  return signal ? AbortSignal.any([signal, vinculo]) : vinculo;
+}
+
+function obterMatrizAtiva() {
+  const sessao = obterEstadoSessao();
+  return sessao.situacao === 'autenticado' && sessao.perfil.papel === 'ALUNO'
+    ? sessao.perfil.id_matriz_ativa
+    : null;
+}
+
+function exigirMatrizAtiva(idMatriz: number) {
+  const ativa = obterMatrizAtiva();
+  if (ativa !== null && idMatriz !== ativa) {
+    throw new ErroApi(404, { detail: 'O planejamento não pertence à matriz ativa.' });
+  }
+}
+
+async function requisitarPlanejamentos<T>(rota: string, opcoes: Omit<OpcoesApi, 'token'> = {}) {
+  const signal = sinalDosPlanejamentos(opcoes.signal);
+  signal.throwIfAborted();
+  try {
+    return await requisitarAutenticado<T>(rota, { ...opcoes, signal });
+  } finally {
+    signal.throwIfAborted();
+  }
+}
 
 
 interface RespostaLista<T> {
@@ -67,32 +116,38 @@ export async function consultarPlanejamentos(
   signal?: AbortSignal
 ): Promise<PlanejamentoApi[]> {
 
-  const resposta = await requisitarAutenticado<
+  const resposta = await requisitarPlanejamentos<
     RespostaLista<PlanejamentoApi>
   >(
     ROTA_PLANEJAMENTOS,
     { signal }
   );
 
-  return resposta.resultados;
+  const matrizAtiva = obterMatrizAtiva();
+  return matrizAtiva === null
+    ? resposta.resultados
+    : resposta.resultados.filter(plano => plano.id_matriz === matrizAtiva);
 }
 
 
-export function consultarPlanejamento(
+export async function consultarPlanejamento(
   idPlanejamento: number,
   signal?: AbortSignal
 ): Promise<DetalhePlanejamentoApi> {
 
-  return requisitarAutenticado<DetalhePlanejamentoApi>(
+  const detalhe = await requisitarPlanejamentos<DetalhePlanejamentoApi>(
     rotaPlanejamento(idPlanejamento),
     { signal }
   );
+  exigirMatrizAtiva(detalhe.id_matriz);
+  return detalhe;
 }
 
 export async function obterPlanejamentoAposEscrita(
   planejamento: Pick<PlanejamentoApi, 'id_planejamento' | 'id_matriz'>,
   resposta: ResultadoEscritaEditor
 ): Promise<DetalhePlanejamentoApi> {
+  exigirMatrizAtiva(planejamento.id_matriz);
   const detalhe = resposta ? resposta.planejamento_atualizado : undefined;
   if (
     detalhe?.id_planejamento === planejamento.id_planejamento &&
@@ -109,20 +164,22 @@ export async function obterPlanejamentoAposEscrita(
 export async function consultarDadosEditor(
   idPlanejamento: number,
   idMatrizDaListagem: number,
-  signal: AbortSignal,
+  sinalDaTela: AbortSignal,
   { ignorarCache = false } = {}
 ) {
+  const signal = sinalDosPlanejamentos(sinalDaTela);
+  const idMatrizCatalogo = obterMatrizAtiva() ?? idMatrizDaListagem;
   const controladorCatalogo = new AbortController();
   const sinalCatalogo = AbortSignal.any([signal, controladorCatalogo.signal]);
   const detalhePendente = consultarPlanejamento(idPlanejamento, signal);
-  const catalogoPendente = consultarDisciplinasMatriz(idMatrizDaListagem, sinalCatalogo, { ignorarCache })
+  const catalogoPendente = consultarDisciplinasMatriz(idMatrizCatalogo, sinalCatalogo, { ignorarCache })
     .then(catalogo => ({ catalogo }), (erro: unknown) => ({ erro }));
 
   try {
     const planejamento = await detalhePendente;
     signal.throwIfAborted();
 
-    if (planejamento.id_matriz !== idMatrizDaListagem) {
+    if (planejamento.id_matriz !== idMatrizCatalogo) {
       controladorCatalogo.abort();
       const catalogo = await consultarDisciplinasMatriz(planejamento.id_matriz, signal, { ignorarCache });
       signal.throwIfAborted();
@@ -145,7 +202,7 @@ export function criarPlanejamento(
   dados: DadosCriacaoPlanejamento
 ): Promise<PlanejamentoApi> {
 
-  return requisitarAutenticado<PlanejamentoApi>(
+  return requisitarPlanejamentos<PlanejamentoApi>(
     ROTA_PLANEJAMENTOS,
     {
       metodo: 'POST',
@@ -160,7 +217,7 @@ export function editarPlanejamento(
   dados: DadosEdicaoPlanejamento
 ): Promise<PlanejamentoApi> {
 
-  return requisitarAutenticado<PlanejamentoApi>(
+  return requisitarPlanejamentos<PlanejamentoApi>(
     rotaPlanejamento(idPlanejamento),
     {
       metodo: 'PATCH',
@@ -174,12 +231,12 @@ export async function excluirPlanejamento(
   idPlanejamento: number
 ): Promise<void> {
 
-  const identidade = obterIdentidadeSessao();
+  const contexto = obterContextoPlanejamentos();
   try {
-    await requisitarAutenticado<void>(rotaPlanejamento(idPlanejamento), { metodo: 'DELETE' });
+    await requisitarPlanejamentos<void>(rotaPlanejamento(idPlanejamento), { metodo: 'DELETE' });
   } finally {
     // Uma resposta perdida também pode ter removido o último vínculo com uma matriz arquivada.
-    if (identidade !== null && identidade === obterIdentidadeSessao()) {
+    if (contexto !== null && contexto === obterContextoPlanejamentos()) {
       invalidarVinculosDeMatrizes();
     }
   }
@@ -193,7 +250,7 @@ export function criarSemestre(
   dados: DadosCriacaoSemestre
 ): Promise<RespostaEscritaPlanejamento<SemestrePlanejamentoApi>> {
 
-  return requisitarAutenticado<RespostaEscritaPlanejamento<SemestrePlanejamentoApi>>(
+  return requisitarPlanejamentos<RespostaEscritaPlanejamento<SemestrePlanejamentoApi>>(
     `${rotaSemestres(idPlanejamento)}${INCLUIR_PLANEJAMENTO}`,
     {
       metodo: 'POST',
@@ -209,7 +266,7 @@ export function editarSemestre(
   dados: DadosEdicaoSemestre
 ): Promise<SemestrePlanejamentoApi> {
 
-  return requisitarAutenticado<SemestrePlanejamentoApi>(
+  return requisitarPlanejamentos<SemestrePlanejamentoApi>(
     `${rotaSemestres(idPlanejamento)}${idSemestre}/`,
     {
       metodo: 'PATCH',
@@ -224,7 +281,7 @@ export function excluirSemestre(
   idSemestre: number
 ): Promise<void> {
 
-  return requisitarAutenticado<void>(
+  return requisitarPlanejamentos<void>(
     `${rotaSemestres(idPlanejamento)}${idSemestre}/`,
     {
       metodo: 'DELETE',
@@ -240,7 +297,7 @@ export async function consultarItensPlanejamento(
   signal?: AbortSignal
 ): Promise<ItemPlanejamentoApi[]> {
 
-  const resposta = await requisitarAutenticado<
+  const resposta = await requisitarPlanejamentos<
     RespostaLista<ItemPlanejamentoApi>
   >(
     rotaItens(idPlanejamento),
@@ -256,7 +313,7 @@ export function adicionarItemPlanejamento(
   dados: DadosCriacaoItemPlanejamento
 ): Promise<RespostaEscritaPlanejamento<ItemPlanejamentoApi>> {
 
-  return requisitarAutenticado<RespostaEscritaPlanejamento<ItemPlanejamentoApi>>(
+  return requisitarPlanejamentos<RespostaEscritaPlanejamento<ItemPlanejamentoApi>>(
     `${rotaItens(idPlanejamento)}${INCLUIR_PLANEJAMENTO}`,
     {
       metodo: 'POST',
@@ -272,7 +329,7 @@ export function movimentarItemPlanejamento(
   dados: DadosMovimentacaoItemPlanejamento
 ): Promise<ItemPlanejamentoApi> {
 
-  return requisitarAutenticado<ItemPlanejamentoApi>(
+  return requisitarPlanejamentos<ItemPlanejamentoApi>(
     `${rotaItens(idPlanejamento)}${idItemPlanejamento}/`,
     {
       metodo: 'PATCH',
@@ -287,7 +344,7 @@ export function excluirItemPlanejamento(
   idItemPlanejamento: number
 ): Promise<void> {
 
-  return requisitarAutenticado<void>(
+  return requisitarPlanejamentos<void>(
     `${rotaItens(idPlanejamento)}${idItemPlanejamento}/`,
     {
       metodo: 'DELETE',
@@ -302,7 +359,7 @@ export function reordenarItensSemestre(
   dados: DadosReordenacaoItens
 ): Promise<RespostaEscritaPlanejamento<SemestrePlanejamentoApi>> {
 
-  return requisitarAutenticado<RespostaEscritaPlanejamento<SemestrePlanejamentoApi>>(
+  return requisitarPlanejamentos<RespostaEscritaPlanejamento<SemestrePlanejamentoApi>>(
     `${rotaSemestres(idPlanejamento)}${idSemestre}/ordenacao/${INCLUIR_PLANEJAMENTO}`,
     {
       metodo: 'PUT',

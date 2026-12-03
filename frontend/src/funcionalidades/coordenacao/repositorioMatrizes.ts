@@ -3,7 +3,7 @@ import {
   type MatrizApi,
   type MatrizDisciplinaApi,
 } from '../../dados/repositorioCatalogo';
-import { ErroApi, type OpcoesApi } from '../../infraestrutura/api';
+import { ErroApi, resultadoIncerto, type OpcoesApi } from '../../infraestrutura/api';
 import { requisitarAutenticado } from '../autenticacao/sessao';
 
 export type DadosMatriz = Pick<MatrizApi, 'titulo' | 'ano' | 'qtd_optativas_necessarias'>;
@@ -67,19 +67,7 @@ export async function consultarCodigo(codigo: string, signal: AbortSignal) {
   return resposta.disciplina;
 }
 
-export function resultadoIncerto(erro: unknown): boolean {
-  return !(erro instanceof ErroApi) || erro.status === 408 || erro.status >= 500;
-}
-
-export function mensagemMatrizes(erro: unknown, padrao: string): string {
-  if (erro instanceof ErroApi && erro.corpo && typeof erro.corpo === 'object' && !resultadoIncerto(erro)) {
-    for (const valor of Object.values(erro.corpo)) {
-      if (typeof valor === 'string') return valor;
-      if (Array.isArray(valor) && typeof valor[0] === 'string') return valor[0];
-    }
-  }
-  return padrao;
-}
+export { mensagemApi as mensagemMatrizes, resultadoIncerto } from '../../infraestrutura/api';
 
 async function gravar<T>(
   idCurso: number, rota: string, opcoes: OpcoesApi, idMatriz: number | undefined,

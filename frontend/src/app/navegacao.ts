@@ -42,15 +42,13 @@ const PAGINAS_COORDENADOR: readonly OpcaoNavegacao[] = [
     id: 'coordenacao',
     titulo: 'Coordenação',
   },
-  {
-    id: 'fluxograma',
-    titulo: 'Fluxograma',
-  },
-  {
-    id: 'perfil',
-    titulo: 'Perfil',
-  },
 ];
+
+
+export function resolverPagina(papel: PerfilUsuario['papel'], pagina: Pagina): Pagina {
+  if (papel === 'COORDENADOR') return 'coordenacao';
+  return podeNavegar(papel, pagina) ? pagina : 'perfil';
+}
 
 
 export function obterPaginas(

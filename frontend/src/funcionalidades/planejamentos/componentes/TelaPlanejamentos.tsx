@@ -66,7 +66,7 @@ type EstadoPlanejamentos =
   | {
       situacao: 'sucesso';
       planejamentos: PlanejamentoApi[];
-      matrizes: MatrizApi[];
+      matrizAtiva: MatrizApi | undefined;
     }
   | {
       situacao: 'erro';
@@ -128,7 +128,7 @@ export function TelaPlanejamentos({
   }, [acao, estado.situacao, ocupado, planejamentoAberto]);
 
 
-  // Recuperar os planejamentos e as matrizes
+  // Recuperar os planejamentos e a matriz ativa
 
   useEffect(() => {
 
@@ -154,7 +154,7 @@ export function TelaPlanejamentos({
         definirEstado({
           situacao: 'sucesso',
           planejamentos,
-          matrizes,
+          matrizAtiva: matrizes.find(matriz => matriz.id_matriz === perfil.id_matriz_ativa),
         });
         definirErroRecuperacao('');
 
@@ -179,22 +179,9 @@ export function TelaPlanejamentos({
   }, [
     perfil.id_usuario,
     perfil.id_curso,
+    perfil.id_matriz_ativa,
     tentativa,
   ]);
-
-
-  // Associar os planejamentos às matrizes
-
-  const matrizesPorId = new Map(
-    estado.situacao === 'sucesso'
-      ? estado.matrizes.map(
-          matriz => [
-            matriz.id_matriz,
-            matriz,
-          ] as const
-        )
-      : []
-  );
 
 
   const quantidade =
@@ -205,9 +192,7 @@ export function TelaPlanejamentos({
 
   // Identificar a matriz ativa do aluno
 
-  const matrizAtiva = matrizesPorId.get(
-    perfil.id_matriz_ativa
-  );
+  const matrizAtiva = estado.situacao === 'sucesso' ? estado.matrizAtiva : undefined;
 
   const podeCriar =
     estado.situacao === 'sucesso' &&
@@ -386,9 +371,7 @@ export function TelaPlanejamentos({
           planejamentoAberto
         }
 
-        matriz={matrizesPorId.get(
-          planejamentoAberto.id_matriz
-        )}
+        matriz={matrizAtiva}
 
         aoVoltar={voltarAosPlanejamentos}
 

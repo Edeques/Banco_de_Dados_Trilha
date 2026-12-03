@@ -120,13 +120,9 @@ export function CabecalhoTrilha({
 
       {/* Navegação principal */}
 
-      <nav
+      {paginas.length > 1 && <nav
         className="cabecalho-trilha__navegacao"
-        aria-label={
-          ehAluno
-            ? 'Navegação do aluno'
-            : 'Navegação da coordenação'
-        }
+        aria-label="Navegação do aluno"
       >
 
         <div className="navegacao-trilha">
@@ -160,7 +156,7 @@ export function CabecalhoTrilha({
 
         </div>
 
-      </nav>
+      </nav>}
 
     </header>
   );

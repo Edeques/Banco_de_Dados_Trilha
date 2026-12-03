@@ -1,0 +1,299 @@
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Botao } from '../../../componentes/Botao';
+import type { DisciplinaFluxo } from '../modelo/tipos';
+import { desenharLigacao, obterCaminho, type ModoDependencias } from '../servicos/dependencias';
+import { consultarProgresso, limparErroEscrita, selecionarOptativa } from '../servicos/repositorioProgresso';
+import { useProgresso } from '../servicos/useProgresso';
+import { CartaoDisciplina, estadoVisual } from './CartaoDisciplina';
+import { EscolhaOptativas } from './EscolhaOptativas';
+import { FeedbackProgresso } from './FeedbackProgresso';
+import { PainelDetalhesDisciplina } from './PainelDetalhesDisciplina';
+
+const MODOS: [ModoDependencias, string][] = [
+  ['completo', 'Caminho completo'], ['anteriores', 'Pré-requisitos'], ['posteriores', 'Disciplinas posteriores'],
+];
+type Linha = ReturnType<typeof desenharLigacao> & { chave: string };
+
+export function TelaFluxograma() {
+  const estado = useProgresso();
+  const { visao } = estado;
+  const [foco, definirFoco] = useState<number | null>(null);
+  const [detalhes, definirDetalhes] = useState(false);
+  const [modo, definirModo] = useState<ModoDependencias>('completo');
+  const [zoom, definirZoom] = useState(100);
+  const [telaCheia, definirTelaCheia] = useState(false);
+  const [linhas, definirLinhas] = useState<Linha[]>([]);
+  const [acaoOptativa, definirAcaoOptativa] = useState(false);
+  const painel = useRef<HTMLElement>(null);
+  const panorama = useRef<HTMLDivElement>(null);
+  const idSeta = useId();
+
+  const disciplinas = visao?.disciplinas;
+  const temVisao = !!visao;
+  const { porId, semestres, optativas } = useMemo(() => {
+    const porId = new Map<number, DisciplinaFluxo>();
+    const porSemestre = new Map<number, DisciplinaFluxo[]>();
+    const optativas: DisciplinaFluxo[] = [];
+    for (const disciplina of disciplinas ?? []) {
+      porId.set(disciplina.id_item_matriz, disciplina);
+      if (disciplina.tipo === 'OPTATIVA') {
+        optativas.push(disciplina);
+      } else {
+        const grupo = porSemestre.get(disciplina.semestre) ?? [];
+        grupo.push(disciplina);
+        porSemestre.set(disciplina.semestre, grupo);
+      }
+    }
+    const semestres = [...porSemestre].sort(([a], [b]) => a - b)
+      .map(([numero, itens]) => ({ id: numero, titulo: `Semestre ${numero}`, itens }));
+    if (optativas.length) {
+      semestres.push({ id: 0, titulo: 'Minhas optativas', itens: optativas.filter(item => item.optativa_selecionada) });
+    }
+    return { porId, semestres, optativas };
+  }, [disciplinas]);
+
+  const disciplinaFoco = foco === null ? undefined : porId.get(foco);
+  const focoValido = disciplinaFoco?.id_item_matriz;
+  const caminho = useMemo(() => disciplinas && focoValido !== undefined
+    ? obterCaminho(disciplinas, focoValido, modo) : null, [disciplinas, focoValido, modo]);
+
+  useLayoutEffect(() => {
+    const elemento = panorama.current;
+    const relacoes = caminho?.relacoes;
+    if (!elemento || !relacoes?.length) {
+      definirLinhas([]);
+      return;
+    }
+
+    function medir() {
+      if (!elemento) return;
+      const area = elemento.getBoundingClientRect();
+      const escala = zoom / 100;
+      const limites = new Map<number, { esquerda: number; direita: number; topo: number; altura: number }>();
+      let topo = Infinity;
+      for (const cartao of elemento.querySelectorAll<HTMLElement>('[data-disciplina-id]')) {
+        const retangulo = cartao.getBoundingClientRect();
+        const caixa = {
+          esquerda: (retangulo.left - area.left) / escala,
+          direita: (retangulo.right - area.left) / escala,
+          topo: (retangulo.top - area.top) / escala,
+          altura: retangulo.height / escala,
+        };
+        limites.set(Number(cartao.dataset.disciplinaId), caixa);
+        topo = Math.min(topo, caixa.topo);
+      }
+      const corredor = Number.parseFloat(getComputedStyle(elemento).getPropertyValue('--fluxo-corredor'));
+      definirLinhas(relacoes?.flatMap(({ origem, destino }, indice) => {
+        const a = limites.get(origem);
+        const b = limites.get(destino);
+        return a && b ? [{ chave: `${origem}-${destino}`, ...desenharLigacao(a, b, topo, indice, corredor) }] : [];
+      }) ?? []);
+    }
+
+    const quadro = requestAnimationFrame(medir);
+    const observador = new ResizeObserver(medir);
+    observador.observe(elemento);
+    elemento.querySelectorAll('[data-disciplina-id]').forEach(cartao => observador.observe(cartao));
+    window.addEventListener('resize', medir);
+    return () => {
+      cancelAnimationFrame(quadro);
+      observador.disconnect();
+      window.removeEventListener('resize', medir);
+    };
+  }, [caminho, zoom, telaCheia]);
+
+  useEffect(() => {
+    if (!temVisao) return;
+    const elemento = painel.current;
+    function atualizarTelaCheia() {
+      definirTelaCheia(document.fullscreenElement === elemento);
+    }
+    document.addEventListener('fullscreenchange', atualizarTelaCheia);
+    return () => {
+      document.removeEventListener('fullscreenchange', atualizarTelaCheia);
+      if (elemento && document.fullscreenElement === elemento) void document.exitFullscreen().catch(() => {});
+    };
+  }, [temVisao]);
+
+  useEffect(() => {
+    function clicarFora(evento: PointerEvent) {
+      if (detalhes || !(evento.target instanceof Element) ||
+          evento.target.closest('[data-disciplina-id], .fluxo-modos, .fluxo-acoes, .fluxo-foco__detalhes')) return;
+      definirFoco(null);
+      definirModo('completo');
+    }
+    function usarEscape(evento: KeyboardEvent) {
+      if (evento.key !== 'Escape' || detalhes) return;
+      if (telaCheia && !document.fullscreenElement) definirTelaCheia(false);
+      definirFoco(null);
+      definirModo('completo');
+    }
+    document.addEventListener('pointerdown', clicarFora);
+    document.addEventListener('keydown', usarEscape);
+    return () => {
+      document.removeEventListener('pointerdown', clicarFora);
+      document.removeEventListener('keydown', usarEscape);
+    };
+  }, [detalhes, telaCheia]);
+
+  async function alternarTelaCheia() {
+    const elemento = painel.current;
+    if (!elemento) return;
+    if (document.fullscreenElement === elemento) {
+      try {
+        await document.exitFullscreen();
+        return;
+      } catch {
+        // O estado acompanha a API fullscreen quando ela está ativa.
+        return;
+      }
+    }
+    if (telaCheia) {
+      definirTelaCheia(false);
+      return;
+    }
+    try {
+      await elemento.requestFullscreen();
+      if (painel.current !== elemento) {
+        if (document.fullscreenElement === elemento) await document.exitFullscreen();
+        return;
+      }
+    } catch {
+      // O mesmo painel continua utilizável com ampliação por CSS.
+      if (painel.current === elemento) definirTelaCheia(true);
+    }
+  }
+
+  function selecionarCartao(id: number) {
+    limparErroEscrita();
+    definirAcaoOptativa(false);
+    if (foco === id) {
+      definirDetalhes(true);
+    } else {
+      definirFoco(id);
+    }
+  }
+
+  function fecharDetalhes() {
+    definirDetalhes(false);
+    definirFoco(null);
+    definirModo('completo');
+  }
+
+  const recuperar = !!estado.erroConsulta || estado.requerConsulta;
+  return (
+    <section className="fluxograma-aluno" aria-labelledby="titulo-fluxograma">
+      <header className="fluxograma-aluno__titulo">
+        <h1 className="titulo-pagina" id="titulo-fluxograma">Fluxograma curricular</h1>
+        {visao && <p>{visao.matriz.titulo}{visao.matriz.status === 'ARQUIVADA' && ' · Arquivada'}</p>}
+      </header>
+      {!visao ? (
+        estado.erroConsulta ? <FeedbackProgresso mensagem={estado.erroConsulta} recuperar consultando={estado.consultando} />
+          : <p role="status">Carregando fluxograma…</p>
+      ) : (
+        <>
+          <section ref={painel} className="fluxo-painel" data-tela-cheia={telaCheia} aria-label="Fluxograma por semestre">
+            {visao.bloqueado_por_oferta && (
+              <div className="fluxo-aviso" role="note">
+                Há uma oferta publicada neste curso. A alteração manual de situação está bloqueada.
+                <Botao variante="secundario" disabled={estado.consultando || estado.escrevendo}
+                  onClick={() => void consultarProgresso(true)}>Atualizar dados</Botao>
+              </div>
+            )}
+            {!detalhes && !acaoOptativa && <FeedbackProgresso mensagem={estado.erroConsulta || estado.erroEscrita}
+              recuperar={recuperar} consultando={estado.consultando} />}
+            <div className="fluxo-ferramentas">
+              <ul className="fluxo-legenda" aria-label="Legenda">
+                <li data-estado="cursada"><i aria-hidden="true" />Cursada</li>
+                <li data-estado="cursando"><i aria-hidden="true" />Cursando</li>
+                <li data-estado="liberada"><i aria-hidden="true" />Liberada para cursar</li>
+                <li data-estado="bloqueada"><i aria-hidden="true" />Bloqueada por requisitos</li>
+              </ul>
+              <div className="fluxo-acoes">
+                <label>
+                  Zoom <input aria-label="Zoom do fluxograma" type="range" min={50} max={150} step={5}
+                    value={zoom} onChange={evento => definirZoom(Number(evento.target.value))} />
+                  <output>{zoom}%</output>
+                </label>
+                <Botao aria-pressed={telaCheia} onClick={() => void alternarTelaCheia()}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2"
+                    strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m15 15 6 6M15 9l6-6M21 16v5h-5M21 8V3h-5M3 16v5h5m-5 0 6-6M3 8V3h5m1 6L3 3" />
+                  </svg>
+                  {telaCheia ? 'Sair da tela cheia' : 'Tela cheia'}
+                </Botao>
+              </div>
+            </div>
+
+            <div className="fluxo-foco" data-estado={disciplinaFoco && estadoVisual(disciplinaFoco)}>
+              <div className="fluxo-foco__titulo">
+                {disciplinaFoco && <span className="fluxo-foco__codigo">{disciplinaFoco.codigo}</span>}
+                <div>
+                  <strong>{disciplinaFoco?.nome ?? 'Explore as dependências'}</strong>
+                  {disciplinaFoco ? (
+                    <button className="fluxo-foco__detalhes" type="button"
+                      onClick={() => definirDetalhes(true)}>Ver informações da disciplina</button>
+                  ) : <span>Selecione uma disciplina para destacar o caminho.</span>}
+                </div>
+              </div>
+              {disciplinaFoco && (
+                <div className="fluxo-modos" role="group" aria-label="Caminho de dependências">
+                  {MODOS.map(([valor, rotulo]) => (
+                    <button type="button" key={valor} aria-pressed={modo === valor} onClick={() => definirModo(valor)}>{rotulo}</button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="fluxo-rolagem" role="region" tabIndex={0} aria-label="Disciplinas por semestre. Role para ver todas as colunas.">
+              {semestres.length === 0 ? <p className="fluxo-vazio">Nenhuma disciplina disponível nesta matriz.</p> : (
+                <div className="fluxo-panorama" ref={panorama} style={{ zoom: `${zoom}%` }}>
+                  <svg className="fluxo-ligacoes" aria-hidden="true" width="100%" height="100%">
+                    <defs><marker id={idSeta} viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse"
+                      markerWidth="9" markerHeight="9" orient="auto">
+                      <path d="M1 1.2 L8.2 5 L1 8.8 Z" fill="#168c46" />
+                    </marker></defs>
+                    {caminho && linhas.map(linha => (
+                      <g key={linha.chave}>
+                        <path className="fluxo-ligacoes__halo" d={linha.caminho} />
+                        <path className="fluxo-ligacoes__caminho" d={linha.caminho} markerEnd={`url(#${idSeta})`} />
+                        <circle className="fluxo-ligacoes__origem" cx={linha.x1} cy={linha.y1} r="4" />
+                      </g>
+                    ))}
+                  </svg>
+                  {semestres.map(({ id, titulo, itens }) => (
+                    <section key={id} className="fluxo-semestre" data-optativas={id === 0}>
+                      <div className="fluxo-semestre__titulo">
+                        <h2>{titulo}</h2><span>{itens.length} {itens.length === 1 ? 'disciplina' : 'disciplinas'}</span>
+                      </div>
+                      <div className="fluxo-semestre__cartoes">
+                        {itens.length === 0 && <p>Nenhuma optativa selecionada.</p>}
+                        {itens.map(disciplina => {
+                          const ativa = focoValido === disciplina.id_item_matriz;
+                          const relacionada = !!caminho?.ids.has(disciplina.id_item_matriz);
+                          return <CartaoDisciplina key={disciplina.id_item_matriz} disciplina={disciplina}
+                            foco={ativa} relacionado={relacionada} atenuado={!!caminho && !relacionada} aoSelecionar={selecionarCartao} />;
+                        })}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              )}
+            </div>
+            <footer className="fluxo-painel__rodape">{visao.resumo.obrigatorias_total} obrigatórias · {optativas.length} optativas</footer>
+
+            {detalhes && disciplinaFoco && <PainelDetalhesDisciplina disciplina={disciplinaFoco} disciplinasPorId={porId}
+              estado={estado} aoFechar={fecharDetalhes} />}
+          </section>
+          <EscolhaOptativas optativas={optativas} disciplinasPorId={porId} resumo={visao.resumo}
+            indisponivel={estado.indisponivel} erro={acaoOptativa ? estado.erroConsulta || estado.erroEscrita : ''}
+            recuperar={acaoOptativa && recuperar} consultando={estado.consultando}
+            aoSelecionar={(id, selecionada) => {
+              definirAcaoOptativa(true);
+              void selecionarOptativa(id, selecionada);
+            }} />
+        </>
+      )}
+    </section>
+  );
+}

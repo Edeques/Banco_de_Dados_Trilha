@@ -10,6 +10,7 @@ import {
 import {
   obterPaginas,
   podeNavegar,
+  resolverPagina,
   type Pagina,
 } from './navegacao';
 
@@ -26,7 +27,9 @@ import {
 } from '../funcionalidades/planejamentos/componentes/TelaPlanejamentos';
 
 import { TelaCoordenacao } from '../funcionalidades/coordenacao/componentes/TelaCoordenacao';
+import { TelaFluxograma } from '../funcionalidades/fluxograma/componentes/TelaFluxograma';
 import { PainelFuncionalidadePendente } from './componentes/PainelFuncionalidadePendente';
+import { obterContextoAcademico } from '../funcionalidades/autenticacao/sessao';
 
 import type {
   PerfilUsuario,
@@ -44,8 +47,8 @@ export function AreaAutenticada({
   aoSair,
 }: PropriedadesAreaAutenticada) {
 
-  const [pagina, definirPagina] =
-    useState<Pagina>('perfil');
+  const [destino, definirPagina] = useState<Pagina>(() => resolverPagina(perfil.papel, 'perfil'));
+  const pagina = resolverPagina(perfil.papel, destino);
 
   const [nomeCurso, definirNomeCurso] =
     useState('');
@@ -142,7 +145,11 @@ export function AreaAutenticada({
         className="area-autenticada__conteudo"
       >
 
-        {pagina === 'perfil' ? (
+        {perfil.papel === 'COORDENADOR' ? (
+
+            <TelaCoordenacao idCurso={perfil.id_curso} />
+
+        ) : pagina === 'perfil' ? (
 
             <TelaPerfil
             perfil={perfil}
@@ -153,15 +160,15 @@ export function AreaAutenticada({
             }
             />
 
-        ) : pagina === 'planejamentos' &&
-            perfil.papel === 'ALUNO' ? (
+        ) : pagina === 'planejamentos' ? (
 
             <TelaPlanejamentos
+            key={obterContextoAcademico()}
             perfil={perfil}
             />
 
-        ) : pagina === 'coordenacao' && perfil.papel === 'COORDENADOR' ? (
-            <TelaCoordenacao idCurso={perfil.id_curso} />
+        ) : pagina === 'fluxograma' ? (
+            <TelaFluxograma key={perfil.id_matriz_ativa} />
         ) : (
 
             <section

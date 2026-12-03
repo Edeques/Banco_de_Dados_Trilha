@@ -19,6 +19,9 @@ import type {
 import {
   IndicadoresMatrizes,
 } from './IndicadoresMatrizes';
+import { useProgresso } from '../../fluxograma/servicos/useProgresso';
+import { MatrizAtivaPerfil } from './MatrizAtivaPerfil';
+import { ResumoAcademico } from './ResumoAcademico';
 
 
 interface PropriedadesTelaPerfil {
@@ -51,11 +54,14 @@ export function TelaPerfil({
     useState(0);
 
   const ehAluno = perfil.papel === 'ALUNO';
+  const progresso = useProgresso();
 
 
   // Consultar matrizes do usuário autenticado
 
   useEffect(() => {
+
+    if (ehAluno) return;
 
     const controlador = new AbortController();
 
@@ -87,7 +93,7 @@ export function TelaPerfil({
 
     return () => controlador.abort();
 
-  }, [perfil.id_curso, tentativa]);
+  }, [ehAluno, perfil.id_curso, tentativa]);
 
 
   function tentarMatrizesNovamente() {
@@ -98,20 +104,6 @@ export function TelaPerfil({
 
     definirTentativa(atual => atual + 1);
   }
-
-
-  // Identificar a matriz curricular do aluno
-
-  const matrizAtiva =
-    perfil.papel === 'ALUNO' &&
-    matrizes.situacao === 'sucesso'
-
-      ? matrizes.dados.find(
-          matriz =>
-            matriz.id_matriz === perfil.id_matriz_ativa
-        )
-
-      : undefined;
 
 
   const nomeCursoExibido = nomeCurso.replace(
@@ -235,39 +227,7 @@ export function TelaPerfil({
             </div>
 
 
-            {/* Matriz curricular do aluno */}
-
-            {ehAluno && (
-
-              <div className="perfil-cracha__linha">
-
-                <dt>Matriz curricular</dt>
-
-                <dd>
-
-                  {matrizes.situacao === 'carregando' && (
-                    <span className="perfil-carregamento" role="status">
-                      <span className="indicador-carregamento" aria-hidden="true" />
-                      Carregando matriz…
-                    </span>
-                  )}
-
-                  {matrizes.situacao === 'erro' && (
-                    <span role="alert">
-                      Não foi possível carregar a matriz.
-                    </span>
-                  )}
-
-                  {matrizes.situacao === 'sucesso' && (
-                    matrizAtiva?.titulo ??
-                    'Matriz não encontrada. Procure a coordenação.'
-                  )}
-
-                </dd>
-
-              </div>
-
-            )}
+            {ehAluno && <MatrizAtivaPerfil key={perfil.id_matriz_ativa} estado={progresso} />}
 
           </dl>
 
@@ -338,6 +298,8 @@ export function TelaPerfil({
           )}
 
         </div>
+
+        {ehAluno && progresso.visao && <ResumoAcademico resumo={progresso.visao.resumo} />}
 
       </article>
 

@@ -24,6 +24,22 @@ export class ErroApi extends Error {
 }
 
 
+export function resultadoIncerto(erro: unknown): boolean {
+  return !(erro instanceof ErroApi) || erro.status === 408 || erro.status >= 500;
+}
+
+
+export function mensagemApi(erro: unknown, padrao: string): string {
+  if (erro instanceof ErroApi && erro.corpo && typeof erro.corpo === 'object' && !resultadoIncerto(erro)) {
+    for (const valor of Object.values(erro.corpo)) {
+      if (typeof valor === 'string') return valor;
+      if (Array.isArray(valor) && typeof valor[0] === 'string') return valor[0];
+    }
+  }
+  return padrao;
+}
+
+
 export async function requisitarApi<T>(
   caminho: string,
   opcoes: OpcoesApi = {}
