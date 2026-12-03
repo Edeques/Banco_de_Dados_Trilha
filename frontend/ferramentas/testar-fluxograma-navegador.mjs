@@ -35,6 +35,10 @@ const criacoes = [];
 const requisicoesAluno = [];
 let consultaPendente;
 let perderResposta = false;
+let detalheEditavel;
+const requisicoesEdicao = [];
+const rotaMatrizEditavel = '/api/v1/matrizes/gestao/11/';
+const rotaDisciplinaEditavel = `${rotaMatrizEditavel}disciplinas/111/`;
 
 function detalheModelo(matriz) {
   const itens = matriz.id_matriz === 10 ? [
@@ -105,6 +109,19 @@ const servidor = createServer(async (req, res) => {
   for await (const parte of req) partes.push(parte);
   const corpo = partes.length ? JSON.parse(Buffer.concat(partes)) : {};
   const json = (dados, status = 200) => res.writeHead(status, { 'content-type':'application/json' }).end(JSON.stringify(dados));
+  if (detalheEditavel && !url.search && [rotaMatrizEditavel, rotaDisciplinaEditavel].includes(url.pathname)) {
+    requisicoesEdicao.push({ metodo: req.method, caminho: url.pathname, corpo });
+    if (url.pathname === rotaMatrizEditavel && req.method === 'GET') return json(detalheEditavel);
+    if (url.pathname === rotaMatrizEditavel && req.method === 'PATCH') {
+      detalheEditavel = { ...detalheEditavel, ...corpo };
+      return json(detalheEditavel);
+    }
+    if (url.pathname === rotaDisciplinaEditavel && req.method === 'PATCH') {
+      detalheEditavel.disciplinas[0] = { ...detalheEditavel.disciplinas[0], ...corpo };
+      return json(detalheEditavel);
+    }
+    return json({ detail: 'Operação não prevista na simulação de edição.' }, 409);
+  }
   switch (url.pathname) {
     case '/api/v1/auth/login/': return json({ access:'simulado', refresh:'simulado', perfil:perfil() });
     case '/api/v1/me/': return json(perfil());
@@ -436,6 +453,40 @@ try {
   assert.deepEqual(criacoes[1], { titulo: 'Rascunho com resposta perdida', ano: 2029, qtd_optativas_necessarias: 3 });
   assert.equal(criacoes.length, 2);
   console.log('US-04 a 390 px: consulta sob demanda, troca de origem, pré-requisitos, abertura do rascunho e recuperação sem reenviar');
+
+  detalheEditavel = detalheModelo(modelos.find(matriz => matriz.id_matriz === 11));
+  const motivoProtecao = 'Este item possui vínculos de planejamento ou progresso acadêmico.';
+  detalheEditavel.disciplinas[0].motivo_exclusao = motivoProtecao;
+  await js(`Array.from(document.querySelectorAll('.coord-abrir-matriz'))
+    .find(botao => botao.querySelector('strong').textContent === 'Currículo 2027').click()`);
+  await aguardar(g('.coord-disciplina'));
+  await js(`${g('#matriz-titulo')}.value = 'Currículo revisado'`);
+  await clique('Salvar alterações', 'button[type=submit]');
+  await aguardar(`${g('#coord-titulo')}.textContent === 'Currículo revisado'`);
+
+  const editarDisciplina = 'button[aria-label="Editar Disciplina da nova matriz"]';
+  await js(`${g(editarDisciplina)}.focus(); ${g(editarDisciplina)}.click()`);
+  await aguardar(g('dialog[open] #disc-creditos'));
+  await js(`${g('#disc-creditos')}.value = '6'`);
+  await clique('Salvar disciplina', 'dialog button');
+  await aguardar(`! ${g('dialog[open]')} && ${g('.coord-disciplina')}.textContent.includes('6 créditos')`);
+  await aguardar(`document.activeElement === ${g(editarDisciplina)}`);
+
+  const excluirDisciplina = 'button[aria-label="Excluir Disciplina da nova matriz"]';
+  await js(`${g(excluirDisciplina)}.focus(); ${g(excluirDisciplina)}.click()`);
+  await aguardar(`${g('dialog[open]')}.textContent.includes(${JSON.stringify(motivoProtecao)})`);
+  assert.deepEqual(await js(`Array.from(document.querySelectorAll('dialog button'), botao => botao.textContent.trim())`), ['Fechar']);
+  await clique('Fechar', 'dialog button');
+  await aguardar(`document.activeElement === ${g(excluirDisciplina)}`);
+  assert.deepEqual(requisicoesEdicao.map(({ metodo, caminho }) => [metodo, caminho]), [
+    ['GET', rotaMatrizEditavel],
+    ['PATCH', rotaMatrizEditavel],
+    ['PATCH', rotaDisciplinaEditavel],
+  ]);
+  assert.equal(requisicoesEdicao[1].corpo.titulo, 'Currículo revisado');
+  assert.equal(requisicoesEdicao[2].corpo.creditos, 6);
+  console.log('Gestão: edições de matriz e disciplina, exclusão protegida e restauração de foco');
+
   assert.deepEqual(excecoes, []);
   console.log('Coordenação abre diretamente, mantém Ofertas, curso e saída');
   console.log(join(diretorio, 'fluxograma-390.png'));

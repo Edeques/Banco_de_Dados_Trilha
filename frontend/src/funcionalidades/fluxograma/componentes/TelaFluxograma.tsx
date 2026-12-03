@@ -1,12 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Botao } from '../../../componentes/Botao';
-import type { DisciplinaFluxo } from '../modelo/tipos';
+import type { DisciplinaFluxo } from '../../progresso/modelo/tipos';
+import { consultarProgresso, limparErroEscrita, selecionarOptativa } from '../../progresso/servicos/repositorioProgresso';
+import { useProgresso } from '../../progresso/servicos/useProgresso';
+import { FeedbackProgresso } from '../../progresso/componentes/FeedbackProgresso';
 import { desenharLigacao, obterCaminho, type ModoDependencias } from '../servicos/dependencias';
-import { consultarProgresso, limparErroEscrita, selecionarOptativa } from '../servicos/repositorioProgresso';
-import { useProgresso } from '../servicos/useProgresso';
 import { CartaoDisciplina, estadoVisual } from './CartaoDisciplina';
 import { EscolhaOptativas } from './EscolhaOptativas';
-import { FeedbackProgresso } from './FeedbackProgresso';
 import { PainelDetalhesDisciplina } from './PainelDetalhesDisciplina';
 
 const MODOS: [ModoDependencias, string][] = [

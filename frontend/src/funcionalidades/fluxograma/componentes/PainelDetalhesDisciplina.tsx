@@ -1,10 +1,10 @@
 import { Botao } from '../../../componentes/Botao';
 import { DialogoTrilha } from '../../../componentes/DialogoTrilha';
-import type { DisciplinaFluxo, SituacaoDisciplina } from '../modelo/tipos';
-import { alterarSituacao } from '../servicos/repositorioProgresso';
-import type { useProgresso } from '../servicos/useProgresso';
+import type { DisciplinaFluxo, SituacaoDisciplina } from '../../progresso/modelo/tipos';
+import { alterarSituacao } from '../../progresso/servicos/repositorioProgresso';
+import type { useProgresso } from '../../progresso/servicos/useProgresso';
+import { FeedbackProgresso } from '../../progresso/componentes/FeedbackProgresso';
 import { rotulosSituacao } from './CartaoDisciplina';
-import { FeedbackProgresso } from './FeedbackProgresso';
 
 const situacoes: SituacaoDisciplina[] = ['CURSADA', 'CURSANDO', 'A_CURSAR'];
 

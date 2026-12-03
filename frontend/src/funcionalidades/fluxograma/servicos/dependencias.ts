@@ -1,4 +1,4 @@
-import type { DisciplinaFluxo } from '../modelo/tipos';
+import type { DisciplinaFluxo } from '../../progresso/modelo/tipos';
 
 export type ModoDependencias = 'completo' | 'anteriores' | 'posteriores';
 export interface Relacao { origem: number; destino: number }

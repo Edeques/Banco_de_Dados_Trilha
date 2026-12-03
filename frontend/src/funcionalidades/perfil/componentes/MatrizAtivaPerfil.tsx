@@ -3,9 +3,9 @@ import { Botao } from '../../../componentes/Botao';
 import { DialogoTrilha } from '../../../componentes/DialogoTrilha';
 import { SeletorOpcoes, type OpcaoSelecao } from '../../../componentes/SeletorOpcoes';
 import { consultarMatrizesDoUsuario, type MatrizApi } from '../../../dados/repositorioCatalogo';
-import { FeedbackProgresso } from '../../fluxograma/componentes/FeedbackProgresso';
-import { consultarProgresso, limparErroEscrita, trocarMatrizAtiva } from '../../fluxograma/servicos/repositorioProgresso';
-import type { useProgresso } from '../../fluxograma/servicos/useProgresso';
+import { FeedbackProgresso } from '../../progresso/componentes/FeedbackProgresso';
+import { consultarProgresso, limparErroEscrita, trocarMatrizAtiva } from '../../progresso/servicos/repositorioProgresso';
+import type { useProgresso } from '../../progresso/servicos/useProgresso';
 
 type EstadoProgresso = ReturnType<typeof useProgresso>;
 type EstadoOpcoes = 'carregando' | 'erro' | OpcaoSelecao[];

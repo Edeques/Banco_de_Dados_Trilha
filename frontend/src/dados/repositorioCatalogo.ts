@@ -1,5 +1,6 @@
 import { consultarApi } from '../infraestrutura/api';
 import { CacheConsultas } from '../infraestrutura/cacheConsultas';
+import type { SituacaoMatriz } from '../funcionalidades/curriculo/situacoesMatriz';
 
 import {
   observarSessao,
@@ -22,7 +23,7 @@ export interface MatrizApi {
   titulo: string;
   ano: number;
   qtd_optativas_necessarias: number;
-  status: 'RASCUNHO' | 'VIGENTE' | 'ARQUIVADA';
+  status: SituacaoMatriz;
 }
 
 

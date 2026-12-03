@@ -1,10 +1,10 @@
 import type { DisciplinaCatalogo, DisciplinaMatriz, ResumoMatriz } from './repositorioMatrizes';
 
-export const situacoesMatriz = {
-  RASCUNHO: { nome: 'Rascunho', classe: 'rascunho' },
-  VIGENTE: { nome: 'Vigente', classe: 'vigente' },
-  ARQUIVADA: { nome: 'Arquivada', classe: 'arquivada' },
-} as const;
+export function rotuloTipoDisciplina(tipo: string) {
+  if (tipo === 'OBRIGATORIA') return 'Obrigatória';
+  if (tipo === 'OPTATIVA') return 'Optativa';
+  return tipo;
+}
 
 export function completarPreRequisitos(disciplinas: readonly DisciplinaMatriz[], ids: ReadonlySet<number>) {
   const porId = new Map(disciplinas.map(item => [item.id_item_matriz, item]));

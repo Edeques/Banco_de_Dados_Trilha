@@ -2,21 +2,23 @@ import { useEffect, useRef, useState } from 'react';
 import { Botao } from '../../../componentes/Botao';
 import { BotaoVoltar } from '../../../componentes/BotaoVoltar';
 import { PainelFuncionalidadePendente } from '../../../app/componentes/PainelFuncionalidadePendente';
-import { CampoFlutuante } from '../../../componentes/CampoFlutuante';
 import { DialogoTrilha } from '../../../componentes/DialogoTrilha';
 import { ErroApi } from '../../../infraestrutura/api';
 import { AvisoAcesso } from '../../autenticacao/componentes/AvisoAcesso';
-import { IconeSituacao } from '../../perfil/componentes/IndicadoresMatrizes';
 import {
   alterarSituacao, detalharMatriz, excluirDisciplina, excluirMatriz, listarMatrizes,
   mensagemMatrizes, resultadoIncerto, salvarDisciplina, salvarMatriz,
   type DetalheMatriz, type DisciplinaMatriz, type ResumoMatriz,
 } from '../repositorioMatrizes';
-import { obterAcaoVigencia, situacoesMatriz as situacoes } from '../regrasFormularios';
-import { FormularioDisciplina, rotuloTipo } from './FormularioDisciplina';
+import { obterAcaoVigencia } from '../regrasFormularios';
+import { DialogoConfirmacaoMatriz } from './DialogoConfirmacaoMatriz';
+import { EstadoConsultaMatrizes } from './EstadoConsultaMatrizes';
+import { FormularioDisciplina } from './FormularioDisciplina';
 import { FormularioMatriz } from './FormularioMatriz';
+import { IndicadorSituacaoMatriz } from './IndicadorSituacaoMatriz';
+import { ListaDisciplinas } from './ListaDisciplinas';
+import { ListaMatrizes } from './ListaMatrizes';
 
-type Situacao = keyof typeof situacoes;
 type Tela =
   | { tipo: 'lista'; matrizes?: ResumoMatriz[] }
   | { tipo: 'criacao'; matrizes: ResumoMatriz[] }
@@ -26,92 +28,6 @@ type Dialogo =
   | { tipo: 'vigencia' | 'exclusao'; matriz: ResumoMatriz }
   | { tipo: 'disciplina'; matriz: DetalheMatriz; disciplina?: DisciplinaMatriz }
   | { tipo: 'remover-item'; matriz: DetalheMatriz; disciplina: DisciplinaMatriz };
-
-function IndicadorSituacao({ status }: { status: Situacao }) {
-  return <span className={`coord-status coord-status--${status}`}>{situacoes[status].nome}</span>;
-}
-
-function AcoesMatriz({ matriz, desabilitado, aoPedir }: {
-  matriz: ResumoMatriz;
-  desabilitado: boolean;
-  aoPedir: (tipo: 'vigencia' | 'exclusao') => void;
-}) {
-  return (
-    <div className="coord-matriz-acoes">
-      {matriz.status === 'RASCUNHO' && <Botao variante="secundario"
-        disabled={desabilitado} onClick={() => aoPedir('vigencia')}>Tornar vigente</Botao>}
-      <Botao variante="destrutivo" disabled={desabilitado} onClick={() => aoPedir('exclusao')}>
-        Excluir
-      </Botao>
-    </div>
-  );
-}
-
-function ListaDisciplinas({ matriz, desabilitado, aoAbrir }: {
-  matriz: DetalheMatriz;
-  desabilitado: boolean;
-  aoAbrir: (dialogo: Dialogo) => void;
-}) {
-  const [busca, definirBusca] = useState('');
-  const filtro = busca.trim().toLocaleLowerCase('pt-BR');
-  const disciplinas = matriz.disciplinas.filter(item =>
-    item.nome.toLocaleLowerCase('pt-BR').includes(filtro) || item.codigo.toLowerCase().includes(filtro));
-  const porId = new Map(matriz.disciplinas.map(item => [item.id_item_matriz, item]));
-  const editavel = !matriz.acoes.editar;
-
-  return (
-    <section className="painel-trilha">
-      <header className="painel-trilha__cabecalho"><h2>Disciplinas da matriz</h2></header>
-      <div className="painel-trilha__conteudo coord-corpo">
-        <p className="coord-disciplinas-total">
-          <strong>{matriz.qtd_disciplinas}</strong> {matriz.qtd_disciplinas === 1 ? 'disciplina cadastrada' : 'disciplinas cadastradas'}
-        </p>
-        <div className="coord-cabecalho coord-busca">
-          <CampoFlutuante id="busca-disciplinas" rotulo="Buscar por nome ou código" type="search"
-            value={busca} onChange={evento => definirBusca(evento.target.value)} />
-          {editavel && <Botao disabled={desabilitado} onClick={() => aoAbrir({ tipo: 'disciplina', matriz })}>
-            Adicionar disciplina
-          </Botao>}
-        </div>
-        {disciplinas.length === 0 && <p className="coord-vazio" role="status">
-          {filtro ? 'Nenhuma disciplina encontrada.' : 'Nenhuma disciplina cadastrada nesta matriz.'}
-        </p>}
-        {disciplinas.length > 0 && <ul className="coord-disciplinas">
-          {disciplinas.map(item => (
-            <li key={item.id_item_matriz} className="coord-disciplina">
-              <div>
-                <div className="coord-disciplina-titulo">
-                  <strong className="coord-disciplina-codigo">{item.codigo}</strong>
-                  <h3>{item.nome}</h3>
-                  <span className={`coord-disciplina-tipo coord-disciplina-tipo--${item.tipo}`}>
-                    {rotuloTipo(item.tipo)}
-                  </span>
-                </div>
-                <p>{item.semestre}º semestre · {item.creditos} créditos · {item.horas} h</p>
-                {item.min_creditos > 0 && <p className="coord-credito-minimo">
-                  {item.min_creditos} créditos mínimos concluídos
-                </p>}
-                <details>
-                  <summary>Ver detalhes</summary>
-                  <p>Pré-requisitos: {item.pre_requisitos.length > 0
-                    ? item.pre_requisitos.map(id => porId.get(id)?.nome ?? 'Disciplina indisponível').join(', ')
-                    : 'Nenhum'}</p>
-                  {item.ementa && <p className="coord-ementa-texto">{item.ementa}</p>}
-                </details>
-              </div>
-              {editavel && <div className="coord-acoes coord-disciplina-acoes">
-                <Botao variante="secundario" disabled={desabilitado} aria-label={`Editar ${item.nome}`}
-                  onClick={() => aoAbrir({ tipo: 'disciplina', matriz, disciplina: item })}>Editar</Botao>
-                <Botao variante="destrutivo" disabled={desabilitado} aria-label={`Excluir ${item.nome}`}
-                  onClick={() => aoAbrir({ tipo: 'remover-item', matriz, disciplina: item })}>Excluir</Botao>
-              </div>}
-            </li>
-          ))}
-        </ul>}
-      </div>
-    </section>
-  );
-}
 
 export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
   const [tela, definirTela] = useState<Tela>({ tipo: 'lista' });
@@ -283,49 +199,18 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
             definirTela({ tipo: 'criacao', matrizes: tela.matrizes });
           }}>Criar matriz</Botao>
         </div>}
-        {matriz && <IndicadorSituacao status={matriz.status} />}
+        {matriz && <IndicadorSituacaoMatriz status={matriz.status} />}
       </header>
 
       {!dialogo && aviso}
       <AvisoAcesso mensagem={sucesso} sucesso />
-      {(recuperar || erroLeitura) && <div>
-        <AvisoAcesso mensagem={erroLeitura} />
-        <Botao variante="secundario" onClick={() => consultar(idDetalhe)}>
-          {erroLeitura ? 'Tentar novamente' : 'Atualizar dados'}
-        </Botao>
-      </div>}
-      {carregando && <p className="coord-vazio" role="status">Carregando…</p>}
+      <EstadoConsultaMatrizes carregando={carregando} erro={erroLeitura} recuperar={recuperar}
+        aoConsultar={() => consultar(idDetalhe)} />
 
-      {tela.tipo === 'lista' && tela.matrizes && <>
-        <ul className="coord-legenda" aria-label="Situações das matrizes">
-          {Object.values(situacoes).map(({ nome, classe }) => <li key={classe}>
-            <span className={`coord-legenda-ponto perfil-indicador--${classe}`} aria-hidden="true" />
-            {nome}
-          </li>)}
-        </ul>
-        {tela.matrizes.length === 0 && <p className="coord-vazio">Nenhuma matriz cadastrada.</p>}
-        <div className="coord-matrizes">
-          {tela.matrizes.map(item => (
-            <article className={`coord-cartao perfil-indicador--${situacoes[item.status].classe}`} key={item.id_matriz}>
-              <button type="button" className="coord-abrir-matriz" disabled={desabilitado}
-                onClick={() => consultar(item.id_matriz)}>
-                <span className="coord-cartao-titulo">
-                  <IconeSituacao status={item.status} />
-                  <strong>{item.titulo}</strong>
-                  <IndicadorSituacao status={item.status} />
-                </span>
-                <small>{item.ano}</small>
-                <span className="coord-cartao-contagens">
-                  <small>{item.qtd_disciplinas} {item.qtd_disciplinas === 1 ? 'disciplina' : 'disciplinas'}</small>
-                  <small>{item.qtd_alunos} {item.qtd_alunos === 1 ? 'aluno vinculado' : 'alunos vinculados'}</small>
-                </span>
-              </button>
-              <AcoesMatriz matriz={item} desabilitado={desabilitado}
-                aoPedir={tipo => abrirDialogo({ tipo, matriz: item })} />
-            </article>
-          ))}
-        </div>
-      </>}
+      {tela.tipo === 'lista' && tela.matrizes && <ListaMatrizes
+        matrizes={tela.matrizes} desabilitado={desabilitado} aoAbrir={consultar}
+        aoPedirVigencia={matriz => abrirDialogo({ tipo: 'vigencia', matriz })}
+        aoPedirExclusao={matriz => abrirDialogo({ tipo: 'exclusao', matriz })} />}
 
       {tela.tipo === 'ofertas' && <PainelFuncionalidadePendente />}
 
@@ -348,7 +233,10 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
               aoSalvar={dados => void executar(() => salvarMatriz(idCurso, dados, matriz.id_matriz), mostrarMatriz)} />
           </div>
         </section>
-        <ListaDisciplinas key={matriz.id_matriz} matriz={matriz} desabilitado={desabilitado} aoAbrir={abrirDialogo} />
+        <ListaDisciplinas key={matriz.id_matriz} matriz={matriz} desabilitado={desabilitado}
+          aoAdicionar={() => abrirDialogo({ tipo: 'disciplina', matriz })}
+          aoEditar={disciplina => abrirDialogo({ tipo: 'disciplina', matriz, disciplina })}
+          aoExcluir={disciplina => abrirDialogo({ tipo: 'remover-item', matriz, disciplina })} />
       </>}
 
       {dialogo?.tipo === 'disciplina' && <DialogoTrilha
@@ -363,23 +251,8 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
           )} />
       </DialogoTrilha>}
 
-      {acao && <DialogoTrilha titulo={acao.titulo} aoFechar={fecharDialogo} ocupado={ocupado}>
-        <div className="coord-confirmacao">
-          {'impedimento' in acao && acao.impedimento
-            ? <AvisoAcesso mensagem={acao.impedimento} />
-            : <p>{acao.mensagem}</p>}
-          {acao.botao === 'Arquivar matriz' && <p>Deseja arquivar a matriz e manter os vínculos existentes?</p>}
-          {aviso}
-          <div className="dialogo-trilha__acoes">
-            <Botao variante="secundario" onClick={fecharDialogo} autoFocus disabled={ocupado}>
-              {acao.botao ? 'Cancelar' : 'Fechar'}
-            </Botao>
-            {acao.botao && <Botao variante={acao.destrutiva ? 'destrutivo' : 'primario'}
-              className={acao.botao === 'Arquivar matriz' ? 'coord-arquivar' : ''}
-              disabled={ocupado} onClick={confirmar}>{ocupado ? 'Aguarde…' : acao.botao}</Botao>}
-          </div>
-        </div>
-      </DialogoTrilha>}
+      {acao && <DialogoConfirmacaoMatriz acao={acao} erro={erroEscrita} ocupado={ocupado}
+        aoFechar={fecharDialogo} aoConfirmar={confirmar} />}
     </section>
   );
 }

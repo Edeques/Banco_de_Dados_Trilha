@@ -1,4 +1,4 @@
-import type { ResumoProgresso } from '../../fluxograma/modelo/tipos';
+import type { ResumoProgresso } from '../../progresso/modelo/tipos';
 
 export function ResumoAcademico({ resumo }: { resumo: ResumoProgresso }) {
   return (

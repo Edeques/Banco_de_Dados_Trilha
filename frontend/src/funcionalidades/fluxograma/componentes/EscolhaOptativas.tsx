@@ -1,6 +1,6 @@
-import type { DisciplinaFluxo, ResumoProgresso } from '../modelo/tipos';
+import type { DisciplinaFluxo, ResumoProgresso } from '../../progresso/modelo/tipos';
+import { FeedbackProgresso } from '../../progresso/componentes/FeedbackProgresso';
 import { rotulosSituacao } from './CartaoDisciplina';
-import { FeedbackProgresso } from './FeedbackProgresso';
 
 interface Propriedades {
   optativas: DisciplinaFluxo[];

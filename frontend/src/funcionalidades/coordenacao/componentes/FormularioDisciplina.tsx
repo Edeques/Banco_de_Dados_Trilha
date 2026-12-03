@@ -7,19 +7,13 @@ import {
   consultarCodigo, mensagemMatrizes,
   type DadosDisciplina, type DisciplinaMatriz,
 } from '../repositorioMatrizes';
-import { avaliarCodigo, type ConsultaDisciplina } from '../regrasFormularios';
+import { avaliarCodigo, rotuloTipoDisciplina, type ConsultaDisciplina } from '../regrasFormularios';
 import { INTEIRO_MAXIMO, useValidacaoFormulario } from './useValidacaoFormulario';
 
 const tipos = [
-  { id: 1, nome: 'Obrigatória' },
-  { id: 2, nome: 'Optativa' },
+  { id: 1, nome: rotuloTipoDisciplina('OBRIGATORIA') },
+  { id: 2, nome: rotuloTipoDisciplina('OPTATIVA') },
 ];
-
-export function rotuloTipo(tipo: string) {
-  if (tipo === 'OBRIGATORIA') return 'Obrigatória';
-  if (tipo === 'OPTATIVA') return 'Optativa';
-  return tipo;
-}
 
 interface Propriedades {
   disciplina?: DisciplinaMatriz;
@@ -201,7 +195,7 @@ export function FormularioDisciplina({ disciplina, disciplinas, ocupado, aoCance
                     <span className="coord-requisito-texto">
                       <strong>{item.codigo}</strong>
                       <span>{item.nome}</span>
-                      <small className="coord-requisito-tipo">{rotuloTipo(item.tipo)}</small>
+                      <small className="coord-requisito-tipo">{rotuloTipoDisciplina(item.tipo)}</small>
                     </span>
                     <input type="checkbox" checked={requisitos.includes(item.id_item_matriz)}
                       onChange={() => alternarRequisito(item.id_item_matriz)} />

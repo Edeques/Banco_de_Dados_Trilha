@@ -257,6 +257,21 @@ As histórias US-10, US-05, US-11, US-12 e US-13 serão retomadas após a revis�
 - Os testes de integração em PostgreSQL isolado foram adiados devido à apresentação acadêmica de 04/12/2026 e seguem pendentes de execução. As validações relacionadas às ofertas permanecem registradas nas histórias.
 - A próxima etapa é o diagnóstico técnico de arquitetura, desempenho e interface. Os testes em PostgreSQL isolado deverão ser retomados antes das alterações estruturais da refatoração.
 
+### Revisão acelerada antes da apresentação
+
+- O responsável autorizou a revisão acelerada de arquitetura, desempenho e interface antes da apresentação de 04/12/2026. A base é o merge `0c64dc3` do PR #5 e a branch de trabalho é `revisao/ajustes`.
+- A decisão vigente adia os testes em PostgreSQL isolado para depois da apresentação e suspende temporariamente a condição registrada acima. Os testes de integração e concorrência real seguem pendentes de execução.
+- A Etapa 2, diagnóstico técnico do frontend e do backend, foi concluída e aprovada pelo responsável. A priorização considerou a revisão estática, os resultados da API simulada e o impacto na apresentação.
+
+### Etapa 3 — Refatoração estrutural do frontend
+
+- **A1.** O único ponto de montagem do Perfil atende alunos. A tela passa a receber `PerfilAluno` e o ramo inacessível da coordenação foi removido. O ícone e as situações de matriz passaram para `funcionalidades/curriculo`. Os indicadores acadêmicos e a troca de matriz continuam no Perfil do aluno.
+- **A2.** A Coordenação ganhou componentes locais para listas, cartões, indicador de matriz, estados de consulta e confirmações com `DialogoTrilha`. `TelaCoordenacao` mantém a coordenação de navegação, consultas, escritas e restauração de foco. Os rótulos de tipo de disciplina usados nos formulários e na listagem ficaram em `regrasFormularios.ts`.
+- **A3.** `funcionalidades/progresso` passou a reunir `useProgresso`, o repositório, os tipos e `FeedbackProgresso`. Perfil e Fluxograma usam a mesma instância de estado e cache, com validade de 30 segundos. Os quatro arquivos foram movidos com o conteúdo preservado. O teste do repositório passou a importar o novo caminho.
+- `npm.cmd run verificar` e `npm.cmd run testar` passaram após cada bloco, com 60 testes e zero falhas. `npm.cmd run build` passou com 82 módulos após nova execução autorizada, pois o sandbox retornou `spawn EPERM` ao iniciar o esbuild.
+- O Edge headless passou com API simulada em loopback. O roteiro confirmou entrada por papel, abas temporárias, Perfil, troca de matriz, situação acadêmica, optativas, cópia curricular e recuperação de resposta perdida. A regressão acrescentada confirmou edição de matriz e disciplina, exclusão protegida sem requisição de escrita e restauração de foco. Os testes de PostgreSQL isolado continuam pendentes.
+- A proposta A4 de reorganização do backend e revisão de dependências permanece pendente. As otimizações D1–D6 e as propostas visuais V1–V4 aguardam suas respectivas etapas. A Etapa 4 — Otimização de desempenho será a próxima após aceitação da refatoração pelo responsável.
+
 ## Ferramentas de desenvolvimento
 
 ChatGPT: planejamento, requisitos, arquitetura e revisão.

@@ -1,4 +1,4 @@
-import type { DisciplinaFluxo, SituacaoDisciplina } from '../modelo/tipos';
+import type { DisciplinaFluxo, SituacaoDisciplina } from '../../progresso/modelo/tipos';
 
 export const rotulosSituacao: Record<SituacaoDisciplina, string> = {
   CURSADA: 'Cursada', CURSANDO: 'Cursando', A_CURSAR: 'A cursar',

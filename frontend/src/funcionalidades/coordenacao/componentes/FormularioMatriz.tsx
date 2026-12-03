@@ -8,8 +8,8 @@ import {
   consultarModeloMatriz, mensagemMatrizes,
   type DadosCriacaoMatriz, type DadosMatriz, type MatrizModelo, type ResumoMatriz,
 } from '../repositorioMatrizes';
-import { completarPreRequisitos, situacoesMatriz } from '../regrasFormularios';
-import { rotuloTipo } from './FormularioDisciplina';
+import { situacoesMatriz } from '../../curriculo/situacoesMatriz';
+import { completarPreRequisitos, rotuloTipoDisciplina } from '../regrasFormularios';
 import { INTEIRO_MAXIMO, useValidacaoFormulario } from './useValidacaoFormulario';
 
 interface Propriedades {
@@ -151,7 +151,7 @@ export function FormularioMatriz({ matriz, modelos, ocupado, bloqueado, aoSalvar
                     <span className="coord-requisito-texto"><strong>{item.codigo}</strong>{item.nome}
                       {!escolhida && incluidas.has(item.id_item_matriz) && <small>Incluída automaticamente</small>}
                     </span>
-                    {item.tipo === 'OPTATIVA' && <span className="coord-requisito-tipo">{rotuloTipo(item.tipo)}</span>}
+                    {item.tipo === 'OPTATIVA' && <span className="coord-requisito-tipo">{rotuloTipoDisciplina(item.tipo)}</span>}
                   </label>;
                 })}
               </div>

@@ -13,7 +13,7 @@ const registro = registerHooks({
 });
 const [sessao, progresso, catalogo, navegacao, grafo, planejamentos] = await Promise.all([
   import('../src/funcionalidades/autenticacao/sessao.ts'),
-  import('../src/funcionalidades/fluxograma/servicos/repositorioProgresso.ts'),
+  import('../src/funcionalidades/progresso/servicos/repositorioProgresso.ts'),
   import('../src/dados/repositorioCatalogo.ts'),
   import('../src/app/navegacao.ts'),
   import('../src/funcionalidades/fluxograma/servicos/dependencias.ts'),
