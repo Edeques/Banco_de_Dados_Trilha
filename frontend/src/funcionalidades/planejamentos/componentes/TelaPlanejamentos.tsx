@@ -1,3 +1,5 @@
+import '../../../styles/planejamentos.css';
+
 import {
   useEffect,
   useRef,

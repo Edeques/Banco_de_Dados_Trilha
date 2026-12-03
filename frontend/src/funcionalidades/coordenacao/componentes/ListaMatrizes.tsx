@@ -7,12 +7,15 @@ import { IndicadorSituacaoMatriz } from './IndicadorSituacaoMatriz';
 interface Propriedades {
   matrizes: ResumoMatriz[];
   desabilitado: boolean;
+  bloquearAbertura: boolean;
   aoAbrir: (id: number) => void;
   aoPedirVigencia: (matriz: ResumoMatriz) => void;
   aoPedirExclusao: (matriz: ResumoMatriz) => void;
 }
 
-export function ListaMatrizes({ matrizes, desabilitado, aoAbrir, aoPedirVigencia, aoPedirExclusao }: Propriedades) {
+export function ListaMatrizes({
+  matrizes, desabilitado, bloquearAbertura, aoAbrir, aoPedirVigencia, aoPedirExclusao,
+}: Propriedades) {
   return (
     <>
       <ul className="coord-legenda" aria-label="Situações das matrizes">
@@ -25,7 +28,7 @@ export function ListaMatrizes({ matrizes, desabilitado, aoAbrir, aoPedirVigencia
       <div className="coord-matrizes">
         {matrizes.map(item => (
           <article className={`coord-cartao perfil-indicador--${situacoesMatriz[item.status].classe}`} key={item.id_matriz}>
-            <button type="button" className="coord-abrir-matriz" disabled={desabilitado}
+            <button type="button" className="coord-abrir-matriz" disabled={bloquearAbertura}
               onClick={() => aoAbrir(item.id_matriz)}>
               <span className="coord-cartao-titulo">
                 <IconeSituacao status={item.status} />

@@ -1,6 +1,8 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { obterContextoAcademico, observarSessao } from '../../autenticacao/sessao';
-import { consultarProgresso, observarProgresso, obterProgresso } from './repositorioProgresso';
+import {
+  consultarProgresso, observarProgresso, obterProgresso, registrarVisibilidadeOculta, revalidarProgressoAoVoltar,
+} from './repositorioProgresso';
 
 export function useProgresso() {
   const contexto = useSyncExternalStore(observarSessao, obterContextoAcademico);
@@ -9,19 +11,24 @@ export function useProgresso() {
   useEffect(() => {
     if (!contexto) return;
     void consultarProgresso();
-    function atualizarAoVoltar() {
-      if (!document.hidden) void consultarProgresso(true);
+    function atualizarAoFocar() {
+      if (!document.hidden) void revalidarProgressoAoVoltar('focus');
     }
-    window.addEventListener('focus', atualizarAoVoltar);
-    document.addEventListener('visibilitychange', atualizarAoVoltar);
+    function atualizarVisibilidade() {
+      if (document.hidden) registrarVisibilidadeOculta();
+      else void revalidarProgressoAoVoltar('visibilitychange');
+    }
+    window.addEventListener('focus', atualizarAoFocar);
+    document.addEventListener('visibilitychange', atualizarVisibilidade);
     return () => {
-      window.removeEventListener('focus', atualizarAoVoltar);
-      document.removeEventListener('visibilitychange', atualizarAoVoltar);
+      window.removeEventListener('focus', atualizarAoFocar);
+      document.removeEventListener('visibilitychange', atualizarVisibilidade);
     };
   }, [contexto]);
 
   return {
     ...estado,
+    atualizando: !!estado.visao && estado.consultando && !estado.requerConsulta,
     indisponivel: estado.escrevendo || estado.consultando || estado.requerConsulta || !!estado.erroConsulta,
   };
 }

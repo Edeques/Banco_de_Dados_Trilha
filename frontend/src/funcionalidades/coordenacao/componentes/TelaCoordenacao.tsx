@@ -7,6 +7,7 @@ import { ErroApi } from '../../../infraestrutura/api';
 import { AvisoAcesso } from '../../autenticacao/componentes/AvisoAcesso';
 import {
   alterarSituacao, detalharMatriz, excluirDisciplina, excluirMatriz, listarMatrizes,
+  obterDetalheMatriz, obterListaMatrizes,
   mensagemMatrizes, resultadoIncerto, salvarDisciplina, salvarMatriz,
   type DetalheMatriz, type DisciplinaMatriz, type ResumoMatriz,
 } from '../repositorioMatrizes';
@@ -29,9 +30,20 @@ type Dialogo =
   | { tipo: 'disciplina'; matriz: DetalheMatriz; disciplina?: DisciplinaMatriz }
   | { tipo: 'remover-item'; matriz: DetalheMatriz; disciplina: DisciplinaMatriz };
 
+function destinoConsulta(id?: number, aceitarVencido = false): Tela {
+  return id === undefined
+    ? { tipo: 'lista', matrizes: obterListaMatrizes(aceitarVencido) }
+    : { tipo: 'detalhe', id, matriz: obterDetalheMatriz(id, aceitarVencido) };
+}
+
+function temDados(tela: Tela): boolean {
+  return tela.tipo === 'lista' ? !!tela.matrizes : tela.tipo === 'detalhe' && !!tela.matriz;
+}
+
 export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
-  const [tela, definirTela] = useState<Tela>({ tipo: 'lista' });
-  const [consulta, definirConsulta] = useState<{ id?: number } | null>({});
+  const [tela, definirTela] = useState<Tela>(() => destinoConsulta(undefined, true));
+  const [consulta, definirConsulta] = useState<{ id?: number; forcar?: boolean } | null>(() =>
+    obterListaMatrizes() ? null : {});
   const [erroLeitura, definirErroLeitura] = useState('');
   const [erroEscrita, definirErroEscrita] = useState('');
   const [sucesso, definirSucesso] = useState('');
@@ -39,6 +51,7 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
   const [ocupado, definirOcupado] = useState(false);
   const [dialogo, definirDialogo] = useState<Dialogo>();
   const emEscrita = useRef(false);
+  const leituraAtiva = useRef<AbortController | null>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   const acionador = useRef<HTMLElement | null>(null);
   const idDetalhe = tela.tipo === 'detalhe' ? tela.id : undefined;
@@ -46,35 +59,50 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
   useEffect(() => {
     if (!consulta) return;
     const controlador = new AbortController();
+    leituraAtiva.current = controlador;
     const { signal } = controlador;
     const leitura = consulta.id === undefined
-      ? listarMatrizes(signal).then(matrizes => {
+      ? listarMatrizes(signal, consulta).then(matrizes => {
         if (!signal.aborted) definirTela({ tipo: 'lista', matrizes });
       })
-      : detalharMatriz(consulta.id, signal).then(matriz => {
+      : detalharMatriz(consulta.id, signal, consulta).then(matriz => {
         if (!signal.aborted) definirTela({ tipo: 'detalhe', id: matriz.id_matriz, matriz });
       });
-    leitura.catch(erro => {
-      if (!signal.aborted) definirErroLeitura(mensagemMatrizes(erro, 'Não foi possível carregar as matrizes.'));
+    leitura.then(() => {
+      if (signal.aborted) return;
+      definirRecuperar(false);
+      if (consulta.forcar) definirErroEscrita('');
+    }).catch(erro => {
+      if (signal.aborted) return;
+      if (consulta.id !== undefined && erro instanceof ErroApi && erro.status === 404) {
+        definirTela({ tipo: 'detalhe', id: consulta.id });
+      }
+      definirErroLeitura(mensagemMatrizes(erro, 'Não foi possível carregar as matrizes.'));
+    }).finally(() => {
+      if (!signal.aborted) definirConsulta(atual => atual === consulta ? null : atual);
     });
-    return () => controlador.abort();
+    return () => {
+      controlador.abort();
+      if (leituraAtiva.current === controlador) leituraAtiva.current = null;
+    };
   }, [consulta]);
 
   useEffect(() => {
     titulo.current?.focus();
   }, [tela.tipo, idDetalhe]);
 
-  function consultar(id?: number) {
+  function consultar(id?: number, forcar = recuperar) {
+    leituraAtiva.current?.abort();
     definirErroLeitura('');
-    definirErroEscrita('');
+    if (!recuperar) definirErroEscrita('');
     definirSucesso('');
-    definirRecuperar(false);
-    definirTela(id === undefined ? { tipo: 'lista' } : { tipo: 'detalhe', id });
-    definirConsulta({ id });
+    const atual = destinoConsulta(id);
+    definirTela(temDados(atual) ? atual : destinoConsulta(id, true));
+    definirConsulta(!forcar && temDados(atual) ? null : { id, forcar });
   }
 
   function abrirDialogo(novo: Dialogo) {
-    if (emEscrita.current || recuperar) return;
+    if (emEscrita.current || bloquearEscrita) return;
     acionador.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     definirErroEscrita('');
     definirSucesso('');
@@ -106,7 +134,7 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
   }
 
   async function executar<T>(gravar: () => Promise<T>, aplicar: (resposta: T) => void) {
-    if (emEscrita.current || recuperar) return;
+    if (emEscrita.current || bloquearEscrita) return;
     emEscrita.current = true;
     definirOcupado(true);
     definirErroEscrita('');
@@ -131,11 +159,12 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
     }
   }
 
-  const desabilitado = ocupado || recuperar;
+  const bloqueado = recuperar || !!erroLeitura;
+  const bloquearEscrita = bloqueado || consulta !== null;
+  const desabilitado = ocupado || bloquearEscrita;
   const matriz = tela.tipo === 'detalhe' ? tela.matriz : undefined;
-  const carregando = !erroLeitura && (
-    (tela.tipo === 'lista' && !tela.matrizes) || (tela.tipo === 'detalhe' && !matriz)
-  );
+  const carregando = consulta !== null && !temDados(tela);
+  const atualizando = consulta !== null && temDados(tela);
   const aviso = <AvisoAcesso mensagem={erroEscrita} />;
 
   function confirmar() {
@@ -184,7 +213,8 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
             : tela.tipo === 'ofertas' ? 'Gestão de ofertas e período de matrícula' : matriz?.titulo ?? 'Matriz curricular'}
         </h1>
         {tela.tipo === 'lista' && <div className="coord-cabecalho-acoes">
-          <Botao variante="secundario" className="coord-ofertas" disabled={desabilitado} onClick={() => {
+          <Botao variante="secundario" className="coord-ofertas" disabled={ocupado || recuperar} onClick={() => {
+            leituraAtiva.current?.abort();
             definirConsulta(null);
             definirErroLeitura('');
             definirErroEscrita('');
@@ -204,11 +234,12 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
 
       {!dialogo && aviso}
       <AvisoAcesso mensagem={sucesso} sucesso />
-      <EstadoConsultaMatrizes carregando={carregando} erro={erroLeitura} recuperar={recuperar}
-        aoConsultar={() => consultar(idDetalhe)} />
+      <EstadoConsultaMatrizes carregando={carregando} atualizando={atualizando}
+        erro={erroLeitura} recuperar={recuperar} aoConsultar={() => consultar(idDetalhe, true)} />
 
       {tela.tipo === 'lista' && tela.matrizes && <ListaMatrizes
         matrizes={tela.matrizes} desabilitado={desabilitado} aoAbrir={consultar}
+        bloquearAbertura={ocupado || bloqueado}
         aoPedirVigencia={matriz => abrirDialogo({ tipo: 'vigencia', matriz })}
         aoPedirExclusao={matriz => abrirDialogo({ tipo: 'exclusao', matriz })} />}
 
@@ -229,7 +260,7 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
           <div className="painel-trilha__conteudo coord-corpo">
             {matriz.acoes.editar && <p>{matriz.acoes.editar}</p>}
             <FormularioMatriz key={matriz.id_matriz}
-              matriz={matriz} ocupado={ocupado} bloqueado={recuperar || !!matriz.acoes.editar}
+              matriz={matriz} ocupado={ocupado} bloqueado={bloquearEscrita || !!matriz.acoes.editar}
               aoSalvar={dados => void executar(() => salvarMatriz(idCurso, dados, matriz.id_matriz), mostrarMatriz)} />
           </div>
         </section>

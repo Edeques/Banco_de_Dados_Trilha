@@ -5,9 +5,11 @@ interface Propriedades {
   mensagem: string;
   recuperar: boolean;
   consultando: boolean;
+  atualizando?: boolean;
 }
 
-export function FeedbackProgresso({ mensagem, recuperar, consultando }: Propriedades) {
+export function FeedbackProgresso({ mensagem, recuperar, consultando, atualizando }: Propriedades) {
+  if (atualizando && !mensagem && !recuperar) return <small role="status">Atualizando progresso…</small>;
   if (!mensagem && !recuperar) return null;
   return (
     <div className="progresso-feedback">

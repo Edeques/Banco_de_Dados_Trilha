@@ -3,7 +3,7 @@ import type { DisciplinaFluxo } from '../../progresso/modelo/tipos';
 export type ModoDependencias = 'completo' | 'anteriores' | 'posteriores';
 export interface Relacao { origem: number; destino: number }
 
-export function obterCaminho(disciplinas: DisciplinaFluxo[], foco: number, modo: ModoDependencias) {
+export function indexarDependencias(disciplinas: readonly DisciplinaFluxo[]) {
   const anteriores = new Map<number, Relacao[]>();
   const posteriores = new Map<number, Relacao[]>();
   for (const { id_item_matriz: id } of disciplinas) {
@@ -18,7 +18,12 @@ export function obterCaminho(disciplinas: DisciplinaFluxo[], foco: number, modo:
       posteriores.get(origem)?.push(relacao);
     }
   }
+  return { anteriores, posteriores };
+}
 
+export function obterCaminho(
+  { anteriores, posteriores }: ReturnType<typeof indexarDependencias>, foco: number, modo: ModoDependencias,
+) {
   const ids = new Set([foco]);
   const relacoes = new Set<Relacao>();
   function percorrer(vizinhos: Map<number, Relacao[]>, proximo: 'origem' | 'destino') {

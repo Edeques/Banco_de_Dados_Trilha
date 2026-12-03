@@ -33,6 +33,9 @@ const modelos = matrizes.map(matriz => ({
 const leiturasModelo = [];
 const criacoes = [];
 const requisicoesAluno = [];
+const leiturasGestao = [];
+const atrasoGestaoMs = 300;
+let falharLista = false;
 let consultaPendente;
 let perderResposta = false;
 let detalheEditavel;
@@ -109,6 +112,9 @@ const servidor = createServer(async (req, res) => {
   for await (const parte of req) partes.push(parte);
   const corpo = partes.length ? JSON.parse(Buffer.concat(partes)) : {};
   const json = (dados, status = 200) => res.writeHead(status, { 'content-type':'application/json' }).end(JSON.stringify(dados));
+  if (req.method === 'GET' && url.pathname.startsWith('/api/v1/matrizes/gestao/') && !url.search) {
+    leiturasGestao.push(url.pathname);
+  }
   if (detalheEditavel && !url.search && [rotaMatrizEditavel, rotaDisciplinaEditavel].includes(url.pathname)) {
     requisicoesEdicao.push({ metodo: req.method, caminho: url.pathname, corpo });
     if (url.pathname === rotaMatrizEditavel && req.method === 'GET') return json(detalheEditavel);
@@ -128,6 +134,11 @@ const servidor = createServer(async (req, res) => {
     case '/api/v1/cursos/': return json({ resultados:[{id_curso:1,codigo:'CC',nome:'Ciência da Computação — UECE'}] });
     case '/api/v1/matrizes/': return json({ resultados:matrizes });
     case '/api/v1/matrizes/gestao/': {
+      if (req.method === 'GET' && falharLista) {
+        falharLista = false;
+        await esperar(atrasoGestaoMs);
+        return json({ detail: 'Falha simulada na atualização.' }, 503);
+      }
       if (req.method !== 'POST') return json({ resultados:modelos });
       criacoes.push(corpo);
       const id = 20 + criacoes.length;
@@ -159,6 +170,11 @@ const servidor = createServer(async (req, res) => {
     default: {
       const idModelo = Number(url.pathname.match(/^\/api\/v1\/matrizes\/gestao\/(\d+)\/$/)?.[1]);
       if (idModelo) {
+        if (req.method === 'GET' && !url.search) {
+          await esperar(atrasoGestaoMs);
+          const matriz = modelos.find(item => item.id_matriz === idModelo);
+          return matriz ? json(detalheModelo(matriz)) : json({ detail: 'Matriz indisponível' }, 404);
+        }
         leiturasModelo.push(idModelo);
         if (url.searchParams.get('modelo') !== '1') return json({ detail: 'Consulta inesperada' }, 400);
         if (consultaPendente?.id === idModelo) {
@@ -235,9 +251,16 @@ try {
   );
   const g = seletor => `document.querySelector(${JSON.stringify(seletor)})`;
   async function cliqueReal(seletor) {
+    await js(`${g(seletor)}.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })`);
+    await aguardar(`(() => {
+      const alvo = ${g(seletor)};
+      const r = alvo.getBoundingClientRect();
+      return alvo.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    })()`);
     const ponto = await js(`(()=>{const r=${g(seletor)}.getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
-    await cdp('Input.dispatchMouseEvent', {type:'mousePressed', button:'left', clickCount:1, ...ponto});
-    await cdp('Input.dispatchMouseEvent', {type:'mouseReleased', button:'left', clickCount:1, ...ponto});
+    await cdp('Input.dispatchMouseEvent', {type:'mouseMoved', ...ponto});
+    await cdp('Input.dispatchMouseEvent', {type:'mousePressed', button:'left', buttons:1, clickCount:1, ...ponto});
+    await cdp('Input.dispatchMouseEvent', {type:'mouseReleased', button:'left', buttons:0, clickCount:1, ...ponto});
   }
   async function login() {
     await aguardar(g('#login-email'));
@@ -364,6 +387,19 @@ try {
   await aguardar(`document.querySelector('main h1')?.textContent.includes('Gestão de matrizes curriculares')`);
   assert.equal(await js(`!!${g('.cabecalho-trilha__navegacao')}`), false);
   await aguardar(`${g('.cabecalho-trilha')}.textContent.includes('Ciência da Computação')`);
+  await aguardar(`! ${g('.coord-criar')}.disabled`);
+  const abrirRascunho = `Array.from(document.querySelectorAll('.coord-abrir-matriz'))
+    .find(botao => botao.querySelector('strong').textContent === 'Currículo 2028').click()`;
+  await js(abrirRascunho);
+  await aguardar(`${g('#coord-titulo')}.textContent === 'Matriz curricular' && ${g('.coord-vazio[role=status]')}`);
+  await aguardar(`${g('#coord-titulo')}.textContent === 'Currículo 2028' && ${g('#matriz-titulo')}`);
+  await clique('Voltar às matrizes');
+  assert.ok(await js(`!!${g('.coord-matrizes')} && !${g('.coord-atualizando')}`));
+  await js(abrirRascunho);
+  assert.ok(await js(`${g('#coord-titulo')}.textContent === 'Currículo 2028' && !${g('.coord-atualizando')}`));
+  assert.deepEqual(leiturasGestao, ['/api/v1/matrizes/gestao/', '/api/v1/matrizes/gestao/12/']);
+  await clique('Voltar às matrizes');
+  console.log(`Gestão: 2 GETs para listar, abrir, voltar e reabrir. Atraso simulado de ${atrasoGestaoMs} ms na abertura fria.`);
   await clique('Gestão de ofertas');
   await aguardar(`document.querySelector('main h1')?.textContent.includes('Gestão de ofertas')`);
   await clique('Voltar às matrizes');
@@ -437,8 +473,15 @@ try {
     id_matriz_origem: 10, ids_itens_origem: [103], revisao_curriculo: '10'.padStart(64, '0'),
   }]);
   assert.deepEqual(leiturasModelo, [10, 11, 10]);
+  falharLista = true;
   await clique('Voltar às matrizes');
-  await aguardar(`${g('.coord-matrizes')}.textContent.includes('Cópia seletiva')`);
+  await aguardar(`${g('.coord-atualizando')} && ${g('.coord-matrizes')}.textContent.includes('Cópia seletiva')`);
+  await aguardar(`${g('[role=alert]')} && ${g('.coord-criar')}.disabled`);
+  assert.ok(await js(`${g('.coord-matrizes')}.textContent.includes('Cópia seletiva')`));
+  assert.equal(await js(`${g('.coord-ofertas')}.disabled`), false);
+  await clique('Tentar novamente');
+  await aguardar(`! ${g('.coord-criar')}.disabled`);
+  console.log(`Falha de atualização após ${atrasoGestaoMs} ms simulados mantém a lista e bloqueia escritas até novo GET.`);
 
   await clique('Criar matriz');
   await aguardar(g('#coord-matriz-origem'));

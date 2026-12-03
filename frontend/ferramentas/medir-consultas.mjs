@@ -1,5 +1,5 @@
 // Trilha — diagnóstico de consultas US-01, sem dependências adicionais.
-// Executar na pasta frontend: node ferramentas/medir-consultas.mjs [--real | --escritas]
+// Executar na pasta frontend: node ferramentas/medir-consultas.mjs [--real | --escritas | --ativos]
 import { registerHooks } from 'node:module';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as esperar } from 'node:timers/promises';
@@ -10,8 +10,9 @@ import assert from 'node:assert/strict';
 const args = process.argv.slice(2);
 const real = args.includes('--real');
 const escritas = args.includes('--escritas');
-if (args.some(a => a !== '--real' && a !== '--escritas') || (real && escritas)) {
-  console.error('Uso: node ferramentas/medir-consultas.mjs [--real | --escritas]');
+const ativos = args.includes('--ativos');
+if (args.length > 1 || args.some(a => !['--real', '--escritas', '--ativos'].includes(a))) {
+  console.error('Uso: node ferramentas/medir-consultas.mjs [--real | --escritas | --ativos]');
   process.exit(1);
 }
 const base = 'http://127.0.0.1:8000';
@@ -29,7 +30,14 @@ const [sessao, catalogo, planos] = await Promise.all([
   import('../src/funcionalidades/autenticacao/sessao.ts'),
   import('../src/dados/repositorioCatalogo.ts'),
   import('../src/funcionalidades/planejamentos/repositorioPlanejamentos.ts'),
-]).finally(() => hooks.deregister());
+]);
+const modulosAtivos = ativos ? await Promise.all([
+  import('../src/funcionalidades/autenticacao/repositorioAutenticacao.ts'),
+  import('../src/funcionalidades/coordenacao/repositorioMatrizes.ts'),
+  import('../src/funcionalidades/progresso/servicos/repositorioProgresso.ts'),
+  import('../src/funcionalidades/fluxograma/servicos/dependencias.ts'),
+]) : [];
+hooks.deregister();
 
 const armazenamento = new Map();
 const anterior = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
@@ -60,6 +68,52 @@ const escritasSimuladas = new Map([
 let incluirDetalheSimulado = false;
 let planoSimulado = detalheDemo;
 
+const gestaoBase = '/api/v1/matrizes/gestao/';
+const progressoBase = '/api/v1/me/progresso/';
+const matrizAtiva = { ...matrizDemo, titulo: 'Currículo simulado', ano: 2026 };
+let perfilAtivo = perfilDemo;
+let detalheGestao = {
+  ...matrizAtiva, qtd_disciplinas: 1, qtd_alunos: 1, disciplinas: [],
+  vinculos: {}, acoes: {},
+};
+let visaoAtiva = {
+  matriz: matrizAtiva,
+  disciplinas: [
+    { id_item_matriz: 41, situacao: 'A_CURSAR', optativa_selecionada: false, pre_requisitos: [], pre_requisitos_pendentes: [] },
+    { id_item_matriz: 42, situacao: 'A_CURSAR', optativa_selecionada: false, pre_requisitos: [], pre_requisitos_pendentes: [] },
+  ],
+  resumo: { percentual: 0, creditos_concluidos: 0, horas_cumpridas: 0 },
+  bloqueado_por_oferta: false,
+};
+
+const rotasAtivas = new Map([
+  ['POST /api/v1/auth/login/', () => ({ access: 'simulado', refresh: 'simulado', perfil: perfilAtivo })],
+  ['POST /api/v1/auth/cadastro/', () => perfilDemo],
+  ['GET /api/v1/cursos/', () => ({ resultados: [{ id_curso: 3 }] })],
+  ['GET /api/v1/matrizes/?id_curso=3', () => ({ resultados: [matrizAtiva] })],
+  [`GET ${gestaoBase}`, () => ({ resultados: [detalheGestao] })],
+  [`GET ${gestaoBase}84/`, () => detalheGestao],
+  [`GET ${gestaoBase}84/?modelo=1`, () => ({
+    ...detalheGestao, revisao_curriculo: '0'.repeat(64), motivo_copia: null,
+  })],
+  [`POST ${gestaoBase}`, corpo => ({ ...detalheGestao, ...corpo, id_matriz: 85, status: 'RASCUNHO' })],
+  [`PATCH ${gestaoBase}84/disciplinas/41/`, () => detalheGestao],
+  [`GET ${progressoBase}`, () => visaoAtiva],
+  [`PATCH ${progressoBase}disciplinas/41/`, corpo => {
+    visaoAtiva.disciplinas[0] = { ...visaoAtiva.disciplinas[0], ...corpo };
+    return visaoAtiva;
+  }],
+  [`PATCH ${progressoBase}optativas/42/`, corpo => {
+    visaoAtiva.disciplinas[1] = { ...visaoAtiva.disciplinas[1], ...corpo };
+    return visaoAtiva;
+  }],
+  ['PATCH /api/v1/me/matriz-ativa/', corpo => {
+    perfilAtivo = { ...perfilDemo, id_matriz_ativa: corpo.id_matriz_ativa };
+    visaoAtiva = { ...visaoAtiva, matriz: { ...matrizAtiva, id_matriz: corpo.id_matriz_ativa } };
+    return perfilAtivo;
+  }],
+]);
+
 async function simulador(rota, opcoes) {
   const escrita = escritasSimuladas.get(`${opcoes.method} ${rota}`);
   if (escritas && escrita) {
@@ -86,6 +140,12 @@ async function simulador(rota, opcoes) {
 // A lista de rotas e métodos impede escritas acadêmicas acidentais.
 globalThis.fetch = async (rota, opcoes = {}) => {
   const metodo = opcoes.method ?? 'GET';
+  if (ativos) {
+    const responder = rotasAtivas.get(`${metodo} ${rota}`);
+    if (!responder) throw new Error('Rota não prevista na API simulada.');
+    chamadas.push({ metodo, rota });
+    return Response.json(responder(opcoes.body ? JSON.parse(opcoes.body) : undefined));
+  }
   const leitura = metodo === 'GET' && /^\/api\/v1\/(?:cursos\/|matrizes\/\?id_curso=\d+|matrizes\/\d+\/disciplinas\/|me\/planejamentos\/(?:\d+\/)?)$/.test(rota);
   const autenticacao = metodo === 'POST' && ['/api/v1/auth/login/', '/api/v1/auth/refresh/'].includes(rota);
   const escritaSimulada = !real && escritas && escritasSimuladas.has(`${metodo} ${rota}`);
@@ -186,19 +246,87 @@ async function medirEscritas() {
   }
 }
 
+async function medirAtivos(dados) {
+  const [auth, gestao, progresso, dependencias] = modulosAtivos;
+  const { signal } = new AbortController();
+  await medir('Cadastro com seleção de curso', async () => {
+    await catalogo.consultarCursos();
+    await catalogo.consultarMatrizesVigentes(3);
+    await auth.cadastrarAluno({ ...dados, nome: 'Aluno simulado', id_curso: 3, id_matriz_ativa: 84 });
+  }, 2, 3);
+  await medir('Login', () => sessao.entrar(dados), 0, 1);
+  await progresso.consultarProgresso();
+  await medir('Perfil e Fluxograma com cache válido', () => progresso.consultarProgresso(), 0, 0);
+  const revalidar = progresso.revalidarProgressoAoVoltar;
+  await medir('Duas revalidações simultâneas', () => Promise.all([revalidar('focus'), revalidar('visibilitychange')]), 1, 1);
+  await medir('Dois eventos de retorno consecutivos', async () => {
+    await revalidar('focus');
+    await revalidar('visibilitychange');
+  }, 1, 1);
+  await medir('Alterar situação', async () => assert.equal(await progresso.alterarSituacao(41, 'CURSADA'), true), 0, 1);
+  await medir('Selecionar optativa', async () => assert.equal(await progresso.selecionarOptativa(42, true), true), 0, 1);
+  await medir('Trocar matriz ativa', async () => {
+    assert.equal(await progresso.trocarMatrizAtiva(84, 85), true);
+    await progresso.consultarProgresso();
+  }, 1, 2);
+
+  sessao.sair();
+  perfilAtivo = { id_usuario: 2, papel: 'COORDENADOR', id_curso: 3 };
+  await sessao.entrar(dados);
+  await medir('Gestão: listar, abrir, voltar e reabrir', async () => {
+    await gestao.listarMatrizes(signal);
+    await gestao.detalharMatriz(84, signal);
+    await gestao.listarMatrizes(signal);
+    await gestao.detalharMatriz(84, signal);
+  }, 2, 2);
+  const campos = { titulo: 'Rascunho', ano: 2026, qtd_optativas_necessarias: 0 };
+  await medir('Criar matriz vazia', () => gestao.salvarMatriz(3, campos), 0, 1);
+  await medir('Criar matriz com modelo', async () => {
+    const modelo = await gestao.consultarModeloMatriz(3, 84, signal);
+    await gestao.salvarMatriz(3, {
+      ...campos, id_matriz_origem: 84, ids_itens_origem: [], revisao_curriculo: modelo.revisao_curriculo,
+    });
+  }, 1, 2);
+  await medir('Editar disciplina', () => gestao.salvarDisciplina(3, 84, {
+    semestre: 1, tipo: 'OBRIGATORIA', creditos: 4, horas: 60, min_creditos: 0, pre_requisitos: [],
+  }, 41), 0, 1);
+
+  const disciplinas = Array.from({ length: 120 }, (_, i) => ({
+    id_item_matriz: i + 1,
+    pre_requisitos: [i - 9, i - 19, i - 29].filter(id => id > 0),
+  }));
+  const amostras = [];
+  for (let i = 0; i < 40; i++) {
+    const inicio = performance.now();
+    const indice = dependencias.indexarDependencias(disciplinas);
+    for (let foco = 1; foco <= 120; foco += 4) {
+      const caminho = dependencias.obterCaminho(indice, foco, 'completo');
+      assert.ok(caminho.ids.has(foco));
+    }
+    if (i >= 10) amostras.push(performance.now() - inicio);
+  }
+  amostras.sort((a, b) => a - b);
+  console.log(`Dependências, 120 disciplinas e 30 seleções por amostra: mediana de ${amostras[15].toFixed(3)} ms em 30 amostras. Cálculo em Node.`);
+}
+
 try {
   console.log(`\nTRILHA — Diagnóstico de consultas (${real ? 'DJANGO LOCAL REAL' : 'API SIMULADA, SEM REDE'})\n`);
   await sessao.restaurarSessao();
   const dados = await credenciais();
-  await medir('Login', () => sessao.entrar(dados));
-  dados.senha = ''; dados.email = '';
-  const estado = sessao.obterEstadoSessao();
-  if (estado.situacao !== 'autenticado' || estado.perfil.papel !== 'ALUNO') throw new Error('Use uma conta de aluno.');
-  if (escritas) await medirEscritas();
-  else await medirLeituras(estado.perfil.id_curso);
+  if (ativos) {
+    await medirAtivos(dados);
+  } else {
+    await medir('Login', () => sessao.entrar(dados));
+    dados.senha = ''; dados.email = '';
+    const estado = sessao.obterEstadoSessao();
+    if (estado.situacao !== 'autenticado' || estado.perfil.papel !== 'ALUNO') throw new Error('Use uma conta de aluno.');
+    if (escritas) await medirEscritas();
+    else await medirLeituras(estado.perfil.id_curso);
+  }
   exibir();
   console.log('Concluído: contagens esperadas verificadas. Nenhuma escrita acadêmica realizada.');
-  if (!real) console.log('Latências simuladas. Use este modo para comparar a quantidade de requisições.');
+  if (ativos) console.log('Respostas em memória, sem atraso configurado. Compare a quantidade de requisições.');
+  else if (!real) console.log('Latências simuladas. Use este modo para comparar a quantidade de requisições.');
 } catch (erro) {
   exibir();
   // Não imprimir respostas HTTP, cabeçalhos, credenciais ou tokens.

@@ -4,7 +4,7 @@ import type { DisciplinaFluxo } from '../../progresso/modelo/tipos';
 import { consultarProgresso, limparErroEscrita, selecionarOptativa } from '../../progresso/servicos/repositorioProgresso';
 import { useProgresso } from '../../progresso/servicos/useProgresso';
 import { FeedbackProgresso } from '../../progresso/componentes/FeedbackProgresso';
-import { desenharLigacao, obterCaminho, type ModoDependencias } from '../servicos/dependencias';
+import { desenharLigacao, indexarDependencias, obterCaminho, type ModoDependencias } from '../servicos/dependencias';
 import { CartaoDisciplina, estadoVisual } from './CartaoDisciplina';
 import { EscolhaOptativas } from './EscolhaOptativas';
 import { PainelDetalhesDisciplina } from './PainelDetalhesDisciplina';
@@ -54,8 +54,9 @@ export function TelaFluxograma() {
 
   const disciplinaFoco = foco === null ? undefined : porId.get(foco);
   const focoValido = disciplinaFoco?.id_item_matriz;
-  const caminho = useMemo(() => disciplinas && focoValido !== undefined
-    ? obterCaminho(disciplinas, focoValido, modo) : null, [disciplinas, focoValido, modo]);
+  const indiceDependencias = useMemo(() => disciplinas && indexarDependencias(disciplinas), [disciplinas]);
+  const caminho = useMemo(() => indiceDependencias && focoValido !== undefined
+    ? obterCaminho(indiceDependencias, focoValido, modo) : null, [indiceDependencias, focoValido, modo]);
 
   useLayoutEffect(() => {
     const elemento = panorama.current;
@@ -186,6 +187,7 @@ export function TelaFluxograma() {
       <header className="fluxograma-aluno__titulo">
         <h1 className="titulo-pagina" id="titulo-fluxograma">Fluxograma curricular</h1>
         {visao && <p>{visao.matriz.titulo}{visao.matriz.status === 'ARQUIVADA' && ' · Arquivada'}</p>}
+        {estado.atualizando && !detalhes && <small role="status">Atualizando progresso…</small>}
       </header>
       {!visao ? (
         estado.erroConsulta ? <FeedbackProgresso mensagem={estado.erroConsulta} recuperar consultando={estado.consultando} />

@@ -3,21 +3,25 @@ import { AvisoAcesso } from '../../autenticacao/componentes/AvisoAcesso';
 
 interface Propriedades {
   carregando: boolean;
+  atualizando: boolean;
   erro: string;
   recuperar: boolean;
   aoConsultar: () => void;
 }
 
-export function EstadoConsultaMatrizes({ carregando, erro, recuperar, aoConsultar }: Propriedades) {
+export function EstadoConsultaMatrizes({ carregando, atualizando, erro, recuperar, aoConsultar }: Propriedades) {
   return (
     <>
-      {(recuperar || erro) && <div>
+      {!carregando && !atualizando && (recuperar || erro) && <div>
         <AvisoAcesso mensagem={erro} />
         <Botao variante="secundario" onClick={aoConsultar}>
           {erro ? 'Tentar novamente' : 'Atualizar dados'}
         </Botao>
       </div>}
       {carregando && <p className="coord-vazio" role="status">Carregando…</p>}
+      {atualizando && <p className="coord-atualizando" role="status">
+        <span className="indicador-carregamento" aria-hidden="true" /> Atualizando matrizes…
+      </p>}
     </>
   );
 }
