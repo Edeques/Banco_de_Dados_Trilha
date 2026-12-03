@@ -12,7 +12,7 @@ def listar_matrizes_publicas(id_curso):
     return Matriz.objects.filter(
         id_curso_id=id_curso,
         status='VIGENTE'
-    ).order_by('-ano', '-versao', 'titulo', 'id_matriz')
+    ).order_by('-ano', 'titulo', 'id_matriz')
 
 
 def listar_matrizes_usuario(usuario, papel):
@@ -49,7 +49,6 @@ def listar_matrizes_usuario(usuario, papel):
 
     return matrizes.order_by(
         '-ano',
-        '-versao',
         'titulo',
         'id_matriz'
     )

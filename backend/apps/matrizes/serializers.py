@@ -12,12 +12,50 @@ class MatrizSerializer(serializers.ModelSerializer):
             'id_curso',
             'titulo',
             'ano',
-            'versao',
             'qtd_optativas_necessarias',
             'status'
         ]
 
         read_only_fields = fields
+
+
+def normalizar_codigo(codigo):
+    return ''.join(codigo.split()).upper()
+
+
+class CodigoDisciplinaSerializer(serializers.Serializer):
+    codigo = serializers.CharField()
+
+    def validate_codigo(self, valor):
+        codigo = normalizar_codigo(valor)
+        if not codigo or len(codigo) > 50:
+            raise serializers.ValidationError('Informe um código com até 50 caracteres.')
+        return codigo
+
+
+def inteiro(minimo=0, **opcoes):
+    return serializers.IntegerField(min_value=minimo, max_value=2147483647, **opcoes)
+
+
+class DadosMatrizSerializer(serializers.Serializer):
+    titulo = serializers.CharField(max_length=255)
+    ano = inteiro(1)
+    qtd_optativas_necessarias = inteiro(default=0)
+
+
+class DadosItemCurricularSerializer(CodigoDisciplinaSerializer):
+    nome = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    ementa = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    semestre = inteiro(1)
+    creditos = inteiro()
+    tipo = serializers.ChoiceField(choices=['OBRIGATORIA', 'OPTATIVA'])
+    horas = inteiro()
+    min_creditos = inteiro(default=0)
+    pre_requisitos = serializers.ListField(child=inteiro(1), default=list)
+
+
+class CriacaoItemCurricularSerializer(DadosItemCurricularSerializer):
+    id_disciplina_reaproveitada = inteiro(1, required=False)
 
 
 class FiltroMatrizSerializer(serializers.Serializer):

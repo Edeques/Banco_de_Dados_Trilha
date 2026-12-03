@@ -25,6 +25,9 @@ import {
   TelaPlanejamentos,
 } from '../funcionalidades/planejamentos/componentes/TelaPlanejamentos';
 
+import { TelaCoordenacao } from '../funcionalidades/coordenacao/componentes/TelaCoordenacao';
+import { PainelFuncionalidadePendente } from './componentes/PainelFuncionalidadePendente';
+
 import type {
   PerfilUsuario,
 } from '../funcionalidades/autenticacao/tipos';
@@ -157,6 +160,8 @@ export function AreaAutenticada({
             perfil={perfil}
             />
 
+        ) : pagina === 'coordenacao' && perfil.papel === 'COORDENADOR' ? (
+            <TelaCoordenacao idCurso={perfil.id_curso} />
         ) : (
 
             <section
@@ -170,17 +175,7 @@ export function AreaAutenticada({
                 {tituloPagina}
             </h1>
 
-            <div className="painel-trilha">
-
-                <div className="painel-trilha__conteudo">
-
-                <p className="funcionalidade-pendente">
-                    Esta funcionalidade está em desenvolvimento.
-                </p>
-
-                </div>
-
-            </div>
+            <PainelFuncionalidadePendente />
 
             </section>
 

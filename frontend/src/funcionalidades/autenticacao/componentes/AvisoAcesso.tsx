@@ -2,6 +2,7 @@ interface PropriedadesAviso {
   mensagem: string;
   sucesso?: boolean;
   versao?: number;
+  id?: string;
 }
 
 
@@ -9,6 +10,7 @@ export function AvisoAcesso({
   mensagem,
   sucesso = false,
   versao = 0,
+  id,
 }: PropriedadesAviso) {
 
   if (!mensagem) {
@@ -18,6 +20,7 @@ export function AvisoAcesso({
   return (
     <p
       key={versao}
+      id={id}
       className={
         sucesso
           ? 'aviso-acesso aviso-acesso--sucesso'

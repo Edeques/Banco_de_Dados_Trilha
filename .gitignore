@@ -12,6 +12,8 @@ __pycache__/
 *.pyc
 *.pyo
 
+/frontend/.vite/
+
 # Django
 db.sqlite3
 
@@ -28,5 +30,6 @@ htmlcov/
 node_modules/
 dist/
 
-# Referência visual local da US-01
+# Referências locais do protótipo
+/referencia-prototipo/
 /referencia-visual-us01/

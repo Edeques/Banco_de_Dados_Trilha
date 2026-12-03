@@ -446,7 +446,7 @@ export function TelaCadastro({
         opcoes={matrizes.dados.map(matriz => ({
           id: matriz.id_matriz,
           nome: matriz.titulo,
-          detalhe: `${matriz.ano} · Versão ${matriz.versao}`,
+          detalhe: String(matriz.ano),
         }))}
         valor={matrizId}
         aoSelecionar={definirMatrizId}

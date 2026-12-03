@@ -18,10 +18,10 @@ class EscritasPlanejamentoTest(APITestCase):
     def setUpTestData(cls):
         curso = Curso.objects.create(codigo='US01', nome='Curso de teste')
         matriz_ativa = Matriz.objects.create(
-            id_curso=curso, titulo='Atual', ano=2026, versao=1, status='VIGENTE'
+            id_curso=curso, titulo='Atual', ano=2026, status='VIGENTE'
         )
         cls.matriz = Matriz.objects.create(
-            id_curso=curso, titulo='Original', ano=2025, versao=1, status='ARQUIVADA'
+            id_curso=curso, titulo='Original', ano=2025, status='ARQUIVADA'
         )
         cls.usuario = Usuario.objects.create_user('aluno@example.invalid', 'Aluno', id_curso=curso)
         aluno = Aluno.objects.create(id_usuario=cls.usuario, id_matriz_ativa=matriz_ativa)

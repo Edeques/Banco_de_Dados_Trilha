@@ -87,7 +87,6 @@ with transaction.atomic():
         id_curso=curso,
         titulo='Matriz de teste',
         ano=2026,
-        versao=1,
         qtd_optativas_necessarias=0,
         status='VIGENTE'
     )

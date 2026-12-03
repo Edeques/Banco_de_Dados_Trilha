@@ -20,7 +20,6 @@ export interface MatrizApi {
   id_curso: number;
   titulo: string;
   ano: number;
-  versao: number;
   qtd_optativas_necessarias: number;
   status: 'RASCUNHO' | 'VIGENTE' | 'ARQUIVADA';
 }
@@ -63,6 +62,18 @@ export function invalidarVinculosDeMatrizes(): void {
   catalogosPrivados.invalidar();
 }
 
+export function invalidarGestaoDeMatrizes(idCurso: number, idMatriz?: number): void {
+  matrizesPublicas.invalidar(rotaMatrizes(idCurso));
+  if (obterIdentidadeSessao() !== null) {
+    matrizesPrivadas.invalidar(chavePrivada(idCurso));
+    if (idMatriz !== undefined) catalogosPrivados.invalidar(chavePrivada(idMatriz));
+  }
+}
+
+function rotaMatrizes(idCurso: number): string {
+  return `/matrizes/?id_curso=${idCurso}`;
+}
+
 function chavePrivada(idRecurso: number): string {
   const identidade = obterIdentidadeSessao();
   if (identidade === null) {
@@ -88,7 +99,7 @@ export async function consultarMatrizesVigentes(
   signal?: AbortSignal
 ): Promise<MatrizApi[]> {
 
-  const rota = `/matrizes/?id_curso=${idCurso}`;
+  const rota = rotaMatrizes(idCurso);
   return matrizesPublicas.consultar(rota, async sinal => {
     const resposta = await consultarApi<RespostaLista<MatrizApi>>(rota, sinal);
     return resposta.resultados.filter(
@@ -107,7 +118,7 @@ export async function consultarMatrizesDoUsuario(
 
   return matrizesPrivadas.consultar(chavePrivada(idCurso), async sinal => {
     const resposta = await requisitarAutenticado<RespostaLista<MatrizApi>>(
-      `/matrizes/?id_curso=${idCurso}`, { signal: sinal }
+      rotaMatrizes(idCurso), { signal: sinal }
     );
     return resposta.resultados;
   }, signal);

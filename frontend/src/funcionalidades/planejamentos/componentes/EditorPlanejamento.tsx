@@ -1,3 +1,4 @@
+import { BotaoVoltar } from '../../../componentes/BotaoVoltar';
 import {
   useEffect,
   useRef,
@@ -722,29 +723,9 @@ export function EditorPlanejamento({
 
       <div className="editor-planejamento__navegacao">
 
-        <Botao
-          variante="secundario"
-          disabled={ocupado}
-          onClick={aoVoltar}
-        >
-
-          <svg
-            viewBox="0 0 24 24"
-            width="17"
-            height="17"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M19 12H5m7 7-7-7 7-7" />
-          </svg>
-
+        <BotaoVoltar desabilitado={ocupado} aoVoltar={aoVoltar}>
           Voltar aos planejamentos
-
-        </Botao>
+        </BotaoVoltar>
 
       </div>
 
