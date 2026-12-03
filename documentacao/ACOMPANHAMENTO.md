@@ -246,6 +246,17 @@ O desenvolvimento de novas histórias fica temporariamente suspenso para a revis
 
 As histórias US-10, US-05, US-11, US-12 e US-13 serão retomadas após a revisão.
 
+### Revisão funcional — aprovação e escopo
+
+- O responsável aprovou no navegador as partes 1 a 6 e a parte 8 da revisão funcional manual. A revisão funcional manual está concluída dentro do escopo atual.
+- Por decisão de escopo, foram adiadas a continuidade do desenvolvimento dos planejamentos e a parte 7 da revisão funcional, dedicada a esse fluxo. A aba Planejar permanece na navegação do aluno e apresenta temporariamente o mesmo painel de funcionalidade em desenvolvimento da aba Matrícula.
+- A implementação da US-01 continua no projeto. Telas, regras, mecanismos de invalidação e isolamento, testes, endpoints protegidos e dados existentes são preservados. A tela de planejamentos fica fora da interface disponível e o acesso à aba deixa de consultar planejamentos.
+- A edição do nome no Perfil permanece adiada. O nome permanece informativo, com a troca de matriz ativa e os indicadores acadêmicos disponíveis.
+- O responsável anotou os ajustes visuais identificados durante a revisão. Eles serão tratados na etapa de revisão e padronização visual.
+- O ajuste passou em `npm run verificar`, `npm run testar` com 60 testes e `npm run build` com 76 módulos. Com PostgreSQL desabilitado, passaram `manage.py check`, `manage.py makemigrations --check --dry-run` e os 16 testes Django sem banco. O Edge headless com API simulada confirmou as quatro abas, o painel compartilhado, a ausência de consultas ao acessar Matrícula e Planejar, o nome informativo, a troca de matriz e a atualização dos indicadores acadêmicos.
+- Os testes de integração em PostgreSQL isolado foram adiados devido à apresentação acadêmica de 04/12/2026 e seguem pendentes de execução. As validações relacionadas às ofertas permanecem registradas nas histórias.
+- A próxima etapa é o diagnóstico técnico de arquitetura, desempenho e interface. Os testes em PostgreSQL isolado deverão ser retomados antes das alterações estruturais da refatoração.
+
 ## Ferramentas de desenvolvimento
 
 ChatGPT: planejamento, requisitos, arquitetura e revisão.

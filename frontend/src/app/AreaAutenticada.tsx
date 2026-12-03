@@ -22,14 +22,10 @@ import {
   TelaPerfil,
 } from '../funcionalidades/perfil/componentes/TelaPerfil';
 
-import {
-  TelaPlanejamentos,
-} from '../funcionalidades/planejamentos/componentes/TelaPlanejamentos';
-
 import { TelaCoordenacao } from '../funcionalidades/coordenacao/componentes/TelaCoordenacao';
 import { TelaFluxograma } from '../funcionalidades/fluxograma/componentes/TelaFluxograma';
 import { PainelFuncionalidadePendente } from './componentes/PainelFuncionalidadePendente';
-import { obterContextoAcademico, obterIdentidadeSessao } from '../funcionalidades/autenticacao/sessao';
+import { obterIdentidadeSessao } from '../funcionalidades/autenticacao/sessao';
 
 import type {
   PerfilUsuario,
@@ -158,13 +154,6 @@ export function AreaAutenticada({
             aoTentarCursoNovamente={
                 tentarCursoNovamente
             }
-            />
-
-        ) : pagina === 'planejamentos' ? (
-
-            <TelaPlanejamentos
-            key={obterContextoAcademico()}
-            perfil={perfil}
             />
 
         ) : pagina === 'fluxograma' ? (
