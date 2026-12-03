@@ -404,7 +404,7 @@ def adicionar_item_planejamento(
     )
 
     item_matriz = get_object_or_404(
-        MatrizDisciplina.objects.filter(
+        MatrizDisciplina.objects.select_for_update(of=('self',), no_key=True).filter(
             id_matriz_id=planejamento.id_matriz_id,
             id_disciplina__id_curso_id=usuario.id_curso_id
         ),

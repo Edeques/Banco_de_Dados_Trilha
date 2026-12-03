@@ -69,7 +69,6 @@ def popular_banco():
         id_curso=curso,
         titulo='Matriz demonstrativa 2026',
         ano=2026,
-        versao=1,
         defaults={
             'qtd_optativas_necessarias': 3,
             'status': 'VIGENTE'

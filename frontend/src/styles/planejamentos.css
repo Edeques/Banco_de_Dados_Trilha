@@ -442,30 +442,6 @@
   justify-content: flex-start;
 }
 
-.editor-planejamento__navegacao .botao {
-  gap: 7px;
-  min-height: 39px;
-  padding: 8px 12px;
-  border: 1px solid #cbded1;
-  border-radius: 9px;
-  background: #fff;
-  color: #235d39;
-  font-size: 0.82rem;
-  font-weight: 750;
-  line-height: 1.3;
-  box-shadow: 0 2px 6px rgba(20, 67, 34, 0.035);
-}
-
-.editor-planejamento__navegacao .botao:not(:disabled):hover {
-  background: #eff8f1;
-  border-color: #78b98a;
-}
-
-.editor-planejamento__navegacao .botao:focus-visible {
-  outline-color: #3aa658;
-}
-
-
 .editor-planejamento__cabecalho {
   display: grid;
   gap: 7px;

@@ -34,7 +34,7 @@ const SITUACOES: {
 ];
 
 
-function IconeSituacao({
+export function IconeSituacao({
   status,
 }: {
   status: SituacaoMatriz;

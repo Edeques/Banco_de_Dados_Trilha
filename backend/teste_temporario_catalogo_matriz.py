@@ -53,7 +53,6 @@ def criar_matriz(curso, titulo, status='VIGENTE'):
         id_curso=curso,
         titulo=titulo,
         ano=2026,
-        versao=1,
         qtd_optativas_necessarias=1,
         status=status
     )

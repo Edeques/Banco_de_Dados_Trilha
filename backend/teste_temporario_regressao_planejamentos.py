@@ -94,7 +94,6 @@ with transaction.atomic():
         id_curso=curso,
         titulo='Matriz ativa',
         ano=2026,
-        versao=1,
         status='VIGENTE'
     )
 
@@ -102,7 +101,6 @@ with transaction.atomic():
         id_curso=curso,
         titulo='Matriz do planejamento',
         ano=2026,
-        versao=1,
         status='VIGENTE'
     )
 

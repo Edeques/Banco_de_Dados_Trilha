@@ -13,15 +13,13 @@ class Matriz(models.Model):
     titulo = models.CharField(max_length=255)
     ano = models.IntegerField()
     qtd_optativas_necessarias = models.IntegerField(default=0)
-    versao = models.IntegerField()
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='RASCUNHO')
 
     class Meta:
         db_table = 'matriz'
         constraints = [
-            UniqueConstraint(fields=['id_curso', 'titulo', 'ano', 'versao'], name='uq_matriz'),
+            UniqueConstraint(fields=['id_curso', 'titulo', 'ano'], name='uq_matriz'),
             CheckConstraint(condition=Q(ano__gt=0), name='chk_matriz_ano'),
-            CheckConstraint(condition=Q(versao__gt=0), name='chk_matriz_versao'),
             CheckConstraint(condition=Q(qtd_optativas_necessarias__gte=0), name='chk_matriz_optativas'),
         ]
 

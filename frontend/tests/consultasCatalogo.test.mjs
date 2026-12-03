@@ -13,10 +13,11 @@ const registro = registerHooks({
   },
 });
 
-const [sessao, catalogo, planejamentos] = await Promise.all([
+const [sessao, catalogo, planejamentos, gestao] = await Promise.all([
   import('../src/funcionalidades/autenticacao/sessao.ts'),
   import('../src/dados/repositorioCatalogo.ts'),
   import('../src/funcionalidades/planejamentos/repositorioPlanejamentos.ts'),
+  import('../src/funcionalidades/coordenacao/repositorioMatrizes.ts'),
 ]).finally(() => registro.deregister());
 
 const json = corpo => Response.json(corpo);
@@ -287,4 +288,69 @@ test('escrita de resultado incerto não é reenviada e a recuperação consulta 
   assert.deepEqual(chamadas, [['POST', `${rotaPlano}semestres/?incluir_planejamento=1`]]);
   assert.deepEqual(await planejamentos.consultarPlanejamento(10), detalhe);
   assert.deepEqual(chamadas.map(([metodo]) => metodo), ['POST', 'GET']);
+});
+
+test('gestão invalida matrizes públicas e privadas e apenas o catálogo alterado', async contexto => {
+  const chamadas = new Map();
+  const entrada = { titulo: 'Currículo atualizado', ano: 2026, qtd_optativas_necessarias: 1 };
+  const detalhe = { ...entrada, id_matriz: 91, id_curso: 91, status: 'VIGENTE', disciplinas: [], acoes: {} };
+  const entrar = preparar(contexto, (url, opcoes) => {
+    const chave = `${opcoes.method} ${url} ${opcoes.headers.has('Authorization') ? 'privada' : 'pública'}`;
+    chamadas.set(chave, (chamadas.get(chave) ?? 0) + 1);
+    if (opcoes.method === 'PATCH') {
+      assert.equal(url, '/api/v1/matrizes/gestao/91/');
+      assert.deepEqual(JSON.parse(opcoes.body), entrada);
+      return json(detalhe);
+    }
+    return lista(detalhe);
+  });
+
+  await entrar();
+  async function lerCatalogos() {
+    await Promise.all([
+      catalogo.consultarMatrizesVigentes(91),
+      catalogo.consultarMatrizesDoUsuario(91),
+      catalogo.consultarMatrizesVigentes(92),
+      catalogo.consultarDisciplinasMatriz(91),
+      catalogo.consultarDisciplinasMatriz(92),
+    ]);
+  }
+  await lerCatalogos();
+  assert.deepEqual(await gestao.salvarMatriz(91, entrada, 91), detalhe);
+  await lerCatalogos();
+  assert.deepEqual(Object.fromEntries(chamadas), {
+    'GET /api/v1/matrizes/?id_curso=91 pública': 2,
+    'GET /api/v1/matrizes/?id_curso=91 privada': 2,
+    'GET /api/v1/matrizes/?id_curso=92 pública': 1,
+    'GET /api/v1/matrizes/91/disciplinas/ privada': 2,
+    'GET /api/v1/matrizes/92/disciplinas/ privada': 1,
+    'PATCH /api/v1/matrizes/gestao/91/ privada': 1,
+  });
+});
+
+test('resposta incerta de gestão expira resultados anteriores sem reenviar a escrita', async contexto => {
+  const chamadas = [];
+  const vigente = { id_matriz: 93, id_curso: 93, status: 'VIGENTE' };
+  const entrar = preparar(contexto, (url, opcoes) => {
+    chamadas.push([opcoes.method, url]);
+    if (opcoes.method === 'POST') return new Response('resposta ilegível');
+    return lista(vigente);
+  });
+  await entrar();
+  await catalogo.consultarMatrizesVigentes(93);
+  await catalogo.consultarMatrizesDoUsuario(93);
+  await catalogo.consultarDisciplinasMatriz(93);
+  await assert.rejects(gestao.alterarSituacao(93, 93, 'vigencia'), gestao.resultadoIncerto);
+  await catalogo.consultarMatrizesVigentes(93);
+  await catalogo.consultarMatrizesDoUsuario(93);
+  await catalogo.consultarDisciplinasMatriz(93);
+  assert.deepEqual(chamadas, [
+    ['GET', '/api/v1/matrizes/?id_curso=93'],
+    ['GET', '/api/v1/matrizes/?id_curso=93'],
+    ['GET', '/api/v1/matrizes/93/disciplinas/'],
+    ['POST', '/api/v1/matrizes/gestao/93/vigencia/'],
+    ['GET', '/api/v1/matrizes/?id_curso=93'],
+    ['GET', '/api/v1/matrizes/?id_curso=93'],
+    ['GET', '/api/v1/matrizes/93/disciplinas/'],
+  ]);
 });
