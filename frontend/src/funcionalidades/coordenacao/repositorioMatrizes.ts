@@ -7,6 +7,12 @@ import { ErroApi, resultadoIncerto, type OpcoesApi } from '../../infraestrutura/
 import { requisitarAutenticado } from '../autenticacao/sessao';
 
 export type DadosMatriz = Pick<MatrizApi, 'titulo' | 'ano' | 'qtd_optativas_necessarias'>;
+export interface ModeloCriacaoMatriz {
+  id_matriz_origem: number;
+  ids_itens_origem: number[];
+  revisao_curriculo: string;
+}
+export type DadosCriacaoMatriz = DadosMatriz | (DadosMatriz & ModeloCriacaoMatriz);
 export type TipoDisciplina = 'OBRIGATORIA' | 'OPTATIVA';
 
 export interface DadosDisciplina {
@@ -48,6 +54,11 @@ export interface DetalheMatriz extends ResumoMatriz {
   disciplinas: DisciplinaMatriz[];
 }
 
+export interface MatrizModelo extends DetalheMatriz {
+  revisao_curriculo: string;
+  motivo_copia: string | null;
+}
+
 const BASE = '/matrizes/gestao/';
 
 export async function listarMatrizes(signal: AbortSignal) {
@@ -57,6 +68,16 @@ export async function listarMatrizes(signal: AbortSignal) {
 
 export function detalharMatriz(id: number, signal: AbortSignal) {
   return requisitarAutenticado<DetalheMatriz>(`${BASE}${id}/`, { signal });
+}
+
+export async function consultarModeloMatriz(idCurso: number, id: number, signal: AbortSignal) {
+  const matriz = await requisitarAutenticado<MatrizModelo>(`${BASE}${id}/?modelo=1`, { signal });
+  if (matriz?.id_matriz !== id || matriz.id_curso !== idCurso
+    || typeof matriz.revisao_curriculo !== 'string' || !/^[0-9a-f]{64}$/.test(matriz.revisao_curriculo)
+    || !Array.isArray(matriz.disciplinas) || (matriz.motivo_copia !== null && typeof matriz.motivo_copia !== 'string')) {
+    throw new Error('O servidor retornou um modelo de matriz inválido.');
+  }
+  return matriz;
 }
 
 export async function consultarCodigo(codigo: string, signal: AbortSignal) {
@@ -97,7 +118,7 @@ function gravarDetalhe(idCurso: number, rota: string, opcoes: OpcoesApi, idMatri
   });
 }
 
-export function salvarMatriz(idCurso: number, dados: DadosMatriz, id?: number) {
+export function salvarMatriz(idCurso: number, dados: DadosCriacaoMatriz, id?: number) {
   return gravarDetalhe(
     idCurso, id === undefined ? BASE : `${BASE}${id}/`,
     { metodo: id === undefined ? 'POST' : 'PATCH', dados }, id,

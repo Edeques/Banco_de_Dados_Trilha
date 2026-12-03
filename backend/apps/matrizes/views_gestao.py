@@ -6,7 +6,7 @@ from apps.usuarios.permissoes import SomenteCoordenador
 
 from . import gestao
 from .serializers import (
-    CodigoDisciplinaSerializer, CriacaoItemCurricularSerializer,
+    CodigoDisciplinaSerializer, CriacaoItemCurricularSerializer, CriacaoMatrizSerializer,
     DadosItemCurricularSerializer, DadosMatrizSerializer,
 )
 
@@ -23,16 +23,21 @@ class GestaoView(APIView):
 
 class GestaoMatrizesView(GestaoView):
     def get(self, request):
-        return Response({'resultados': gestao.listar_gestao(request.user.id_curso_id)})
+        return Response(
+            {'resultados': gestao.listar_gestao(request.user.id_curso_id)},
+            headers={'Cache-Control': 'no-store'},
+        )
 
     def post(self, request):
-        dados = _validar(DadosMatrizSerializer, request.data)
+        dados = _validar(CriacaoMatrizSerializer, request.data)
         return Response(gestao.criar_matriz(request.user.id_curso_id, dados), status.HTTP_201_CREATED)
 
 
 class GestaoMatrizView(GestaoView):
     def get(self, request, id_matriz):
-        return Response(gestao.detalhar_matriz(request.user.id_curso_id, id_matriz))
+        return Response(gestao.detalhar_matriz(
+            request.user.id_curso_id, id_matriz, incluir_modelo=request.query_params.get('modelo') == '1',
+        ), headers={'Cache-Control': 'no-store'})
 
     def patch(self, request, id_matriz):
         dados = _validar(DadosMatrizSerializer, request.data, parcial=True)

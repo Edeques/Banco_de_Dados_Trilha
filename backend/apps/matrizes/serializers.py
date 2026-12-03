@@ -37,10 +37,37 @@ def inteiro(minimo=0, **opcoes):
     return serializers.IntegerField(min_value=minimo, max_value=2147483647, **opcoes)
 
 
+CAMPOS_COPIA = {'id_matriz_origem', 'ids_itens_origem', 'revisao_curriculo'}
+
+
 class DadosMatrizSerializer(serializers.Serializer):
     titulo = serializers.CharField(max_length=255)
     ano = inteiro(1)
     qtd_optativas_necessarias = inteiro(default=0)
+
+    def validate(self, attrs):
+        if self.partial and CAMPOS_COPIA.intersection(self.initial_data):
+            raise serializers.ValidationError('O modelo de origem só pode ser usado na criação da matriz.')
+        return attrs
+
+
+class CriacaoMatrizSerializer(DadosMatrizSerializer):
+    id_matriz_origem = inteiro(1, required=False)
+    ids_itens_origem = serializers.ListField(child=inteiro(1), required=False)
+    revisao_curriculo = serializers.RegexField(r'\A[0-9a-f]{64}\Z', required=False)
+
+    def validate(self, attrs):
+        campos = CAMPOS_COPIA.intersection(attrs)
+        if campos and campos != CAMPOS_COPIA:
+            raise serializers.ValidationError(
+                'Informe a matriz de origem, os itens selecionados e a revisão consultada.'
+            )
+        ids = attrs.get('ids_itens_origem', [])
+        if len(ids) != len(set(ids)):
+            raise serializers.ValidationError({
+                'ids_itens_origem': 'Selecione cada disciplina uma única vez.'
+            })
+        return attrs
 
 
 class DadosItemCurricularSerializer(CodigoDisciplinaSerializer):

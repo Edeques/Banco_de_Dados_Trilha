@@ -1,10 +1,12 @@
 from collections import defaultdict
 from dataclasses import dataclass
+from hashlib import sha256
+from json import dumps
 
 from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404
-from rest_framework.exceptions import APIException, ValidationError
+from rest_framework.exceptions import APIException, NotFound, ValidationError
 
 from apps.disciplinas.models import Disciplina
 from apps.ofertas.models import ItemOferta
@@ -91,29 +93,68 @@ def _validar_curriculo(matriz, curriculo):
         return 'Preencha os dados da matriz com valores válidos.'
     if not curriculo.itens:
         return 'Cadastre pelo menos uma disciplina.'
-    if any(
-        item.id_disciplina.id_curso_id != matriz.id_curso_id
-        or not item.id_disciplina.nome.strip()
-        or not normalizar_codigo(item.id_disciplina.codigo)
-        or item.tipo not in {'OBRIGATORIA', 'OPTATIVA'}
-        or item.semestre < 1
-        or min(item.creditos, item.horas, item.min_creditos) < 0
-        for item in curriculo.itens
-    ):
+    if any(not _item_valido(matriz, item) for item in curriculo.itens):
         return 'Há disciplinas com dados curriculares inválidos.'
     if not any(item.tipo == 'OBRIGATORIA' for item in curriculo.itens):
         return 'Cadastre pelo menos uma disciplina obrigatória.'
     if sum(item.tipo == 'OPTATIVA' for item in curriculo.itens) < matriz.qtd_optativas_necessarias:
         return 'A quantidade de optativas cadastradas precisa atingir a meta da matriz.'
+    if _relacoes_invalidas(curriculo):
+        return 'Corrija os pré-requisitos da matriz antes de prosseguir.'
+    return None
+
+
+def _item_valido(matriz, item):
+    return (
+        item.id_disciplina.id_curso_id == matriz.id_curso_id
+        and bool(item.id_disciplina.nome.strip())
+        and bool(normalizar_codigo(item.id_disciplina.codigo))
+        and item.tipo in {'OBRIGATORIA', 'OPTATIVA'}
+        and item.semestre >= 1
+        and min(item.creditos, item.horas, item.min_creditos) >= 0
+    )
+
+
+def _relacoes_invalidas(curriculo):
     semestres = {item.pk: item.semestre for item in curriculo.itens}
     # Semestres estritamente decrescentes ao seguir requisitos também impedem ciclos.
-    if any(
+    return any(
         dependente not in semestres or requisito not in semestres
         or semestres[requisito] >= semestres[dependente]
         for dependente, requisito in curriculo.relacoes
-    ):
-        return 'Corrija os pré-requisitos da matriz antes de prosseguir.'
+    )
+
+
+def _motivo_copia(matriz, curriculo):
+    if any(not _item_valido(matriz, item) for item in curriculo.itens):
+        return 'A matriz de origem possui disciplinas com dados curriculares inválidos.'
+    if _relacoes_invalidas(curriculo):
+        return 'A matriz de origem possui pré-requisitos externos ou inválidos.'
     return None
+
+
+def _revisao_curriculo(matriz, curriculo):
+    itens = sorted((
+        item.pk, item.id_disciplina_id, item.id_disciplina.id_curso_id,
+        item.id_disciplina.codigo, item.id_disciplina.nome, item.id_disciplina.ementa,
+        item.semestre, item.creditos, item.horas, item.tipo, item.min_creditos,
+    ) for item in curriculo.itens)
+    dados = (matriz.pk, itens, sorted(curriculo.relacoes))
+    return sha256(dumps(dados, separators=(',', ':')).encode()).hexdigest()
+
+
+def _completar_pre_requisitos(ids, relacoes):
+    requisitos = defaultdict(list)
+    for dependente, requisito in relacoes:
+        requisitos[dependente].append(requisito)
+    incluidos = set(ids)
+    pendentes = list(incluidos)
+    while pendentes:
+        for requisito in requisitos[pendentes.pop()]:
+            if requisito not in incluidos:
+                incluidos.add(requisito)
+                pendentes.append(requisito)
+    return incluidos
 
 
 def _tem_requisitos_externos(curriculo):
@@ -218,7 +259,7 @@ def _contar_tipos(curriculo):
     )
 
 
-def detalhar_matriz(id_curso, id_matriz, *, validar=False):
+def detalhar_matriz(id_curso, id_matriz, *, validar=False, incluir_modelo=False):
     matriz = get_object_or_404(_matrizes_com_vinculos(id_curso), pk=id_matriz)
     resumos, curriculos, ofertadas, ofertas = _dados_gestao(id_curso, [matriz], detalhe=True)
     resumo = resumos[0]
@@ -227,6 +268,9 @@ def detalhar_matriz(id_curso, id_matriz, *, validar=False):
         motivo = _validar_curriculo(matriz, curriculo)
         if motivo:
             raise ValidationError({'detail': motivo})
+    if incluir_modelo:
+        resumo['revisao_curriculo'] = _revisao_curriculo(matriz, curriculo)
+        resumo['motivo_copia'] = _motivo_copia(matriz, curriculo)
     historico = _historico_ofertas(ofertas)
     requisitos, usados_como_requisito = defaultdict(list), set()
     for dependente, requisito in curriculo.relacoes:
@@ -294,12 +338,50 @@ def _verificar_titulo(matriz):
         raise ValidationError({'titulo': 'Já existe uma matriz com esse nome e ano no curso.'})
 
 
+def _consultar_modelo(id_curso, id_origem, ids, revisao):
+    # O curso já está bloqueado. As demais escritas curriculares seguem a mesma ordem.
+    origem = _matrizes(id_curso).select_for_update().filter(pk=id_origem).first()
+    if origem is None:
+        raise NotFound('Matriz de origem indisponível. Atualize a listagem de matrizes.')
+    curriculo = _curriculos([origem.pk], detalhe=True)[origem.pk]
+    if revisao != _revisao_curriculo(origem, curriculo):
+        raise ConflitoCurricular('O currículo da origem mudou. Consulte a matriz novamente.')
+    if not set(ids).issubset(item.pk for item in curriculo.itens):
+        raise ValidationError({'ids_itens_origem': 'Selecione apenas itens da matriz de origem.'})
+    _exigir_acao(_motivo_copia(origem, curriculo))
+    return curriculo, _completar_pre_requisitos(ids, curriculo.relacoes)
+
+
+def _copiar_curriculo(matriz, curriculo, incluidos):
+    antigas = [item for item in curriculo.itens if item.pk in incluidos]
+    novas = MatrizDisciplina.objects.bulk_create([
+        MatrizDisciplina(
+            id_matriz=matriz, id_disciplina_id=item.id_disciplina_id,
+            semestre=item.semestre, creditos=item.creditos, horas=item.horas,
+            tipo=item.tipo, min_creditos=item.min_creditos,
+        )
+        for item in antigas
+    ])
+    novos_ids = {antigo.pk: novo.pk for antigo, novo in zip(antigas, novas, strict=True)}
+    PreRequisito.objects.bulk_create([
+        PreRequisito(id_item_dependente_id=novos_ids[dependente], id_item_requisito_id=novos_ids[requisito])
+        for dependente, requisito in curriculo.relacoes if dependente in incluidos
+    ])
+
+
 @transaction.atomic
 def criar_matriz(id_curso, dados):
     bloquear_curso(id_curso)
+    dados = dict(dados)
+    id_origem = dados.pop('id_matriz_origem', None)
+    ids = dados.pop('ids_itens_origem', [])
+    revisao = dados.pop('revisao_curriculo', None)
     matriz = Matriz(id_curso_id=id_curso, **dados)
     _verificar_titulo(matriz)
+    modelo = _consultar_modelo(id_curso, id_origem, ids, revisao) if id_origem is not None else None
     matriz.save()
+    if modelo is not None:
+        _copiar_curriculo(matriz, *modelo)
     return detalhar_matriz(id_curso, matriz.pk)
 
 

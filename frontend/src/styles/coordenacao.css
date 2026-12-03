@@ -133,7 +133,53 @@
 .coord-matriz-acoes .botao--destrutivo { margin-left: auto; }
 
 .coord-criacao { width: min(100%, 890px); margin-inline: auto; }
-.coord-criacao p { margin: 0 0 1rem; }
+.coord-criacao > .painel-trilha__conteudo > p { margin: 0 0 1rem; }
+.coord-modelo {
+  display: grid;
+  gap: .75rem;
+  min-width: 0;
+  padding: 14px 16px 16px;
+  border: 1px solid #d2e2d5;
+  border-radius: 10px;
+  background: #fff;
+}
+.coord-modelo h3,
+.coord-modelo-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+.coord-modelo h3 { justify-content: space-between; margin: 0; color: #214a31; font-size: 1rem; }
+.coord-modelo small, .coord-modelo p:not(.aviso-acesso) { color: #496354; font-size: .84rem; }
+.coord-modelo p { margin: 0; }
+.coord-modelo .seletor-opcoes__menu { position: static; margin-top: .35rem; }
+.coord-modelo .seletor-opcoes__descricao { overflow-wrap: anywhere; }
+.coord-modelo .botao { justify-self: start; min-height: 34px; padding: 6px 12px; font-size: .8rem; }
+.coord-modelo-disciplinas {
+  display: grid;
+  gap: .6rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.coord-modelo-disciplinas legend { padding: 0; margin-bottom: .35rem; color: #224631; font-weight: 750; }
+.coord-modelo-lista { display: grid; gap: .5rem; max-height: 310px; overflow: auto; padding: 5px; }
+.coord-modelo-lista .coord-requisito { border-left: 4px solid #189347; }
+.coord-modelo-lista .coord-requisito-texto { flex: 1; }
+.coord-modelo-revisao {
+  padding: .65rem .8rem;
+  border: 1px solid #d2e2d5;
+  border-radius: 9px;
+  color: #214a31;
+  background: #f5faf6;
+  overflow-wrap: anywhere;
+}
+.coord-modelo-revisao summary { cursor: pointer; font-weight: 750; font-size: .85rem; }
+.coord-modelo-revisao :is(ul, p) { margin: .55rem 0 0; }
+.coord-modelo-revisao ul { padding-inline-start: 1.2rem; font-size: .84rem; }
+.coord-modelo-revisao small { display: block; }
 .coord-campos {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

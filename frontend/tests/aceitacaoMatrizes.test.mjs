@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { avaliarCodigo, obterAcaoVigencia } from '../src/funcionalidades/coordenacao/regrasFormularios.ts';
+import { avaliarCodigo, completarPreRequisitos, obterAcaoVigencia } from '../src/funcionalidades/coordenacao/regrasFormularios.ts';
 
 const existente = { id_disciplina: 41, codigo: 'BD01', nome: 'Banco de Dados', ementa: 'Ementa do catálogo' };
 const consulta = { revisao: 1, disciplina: existente };
@@ -45,5 +45,32 @@ test('vigência apta pede confirmação e demais situações não oferecem a aç
   assert.match(acao.mensagem, /Currículo 2026/);
   for (const status of ['VIGENTE', 'ARQUIVADA']) {
     assert.equal(obterAcaoVigencia({ ...rascunho, status }), null);
+  }
+});
+
+const disciplinasModelo = [
+  { id_item_matriz: 1, semestre: 1, pre_requisitos: [] },
+  { id_item_matriz: 2, semestre: 2, pre_requisitos: [1] },
+  { id_item_matriz: 3, semestre: 3, pre_requisitos: [1, 2] },
+  { id_item_matriz: 4, semestre: 4, pre_requisitos: [] },
+];
+
+test('cópia seletiva inclui requisitos transitivos e mantém as escolhas explícitas independentes', () => {
+  const escolhidas = new Set([3, 1]);
+  assert.deepEqual(completarPreRequisitos(disciplinasModelo, escolhidas), new Set([1, 2, 3]));
+  assert.deepEqual(escolhidas, new Set([3, 1]));
+  escolhidas.delete(1);
+  assert.deepEqual(completarPreRequisitos(disciplinasModelo, escolhidas), new Set([1, 2, 3]));
+  escolhidas.add(1);
+  escolhidas.delete(3);
+  assert.deepEqual(completarPreRequisitos(disciplinasModelo, escolhidas), new Set([1]));
+  assert.deepEqual(completarPreRequisitos(disciplinasModelo, new Set()), new Set());
+});
+
+test('prévia rejeita ciclos, referências externas e IDs selecionados que não pertencem à origem', () => {
+  assert.equal(completarPreRequisitos(disciplinasModelo, new Set([99])), null);
+  for (const pre_requisitos of [[99], [3]]) {
+    const origem = [{ ...disciplinasModelo[0], pre_requisitos }, ...disciplinasModelo.slice(1)];
+    assert.equal(completarPreRequisitos(origem, new Set([3])), null);
   }
 });
