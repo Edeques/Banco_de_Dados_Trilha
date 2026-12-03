@@ -33,6 +33,9 @@ const modelos = matrizes.map(matriz => ({
 const leiturasModelo = [];
 const criacoes = [];
 const requisicoesAluno = [];
+const enviosAcesso = { login: 0, cadastro: 0, refresh: 0 };
+let respostaAcessoPendente;
+let matrizesAcessoPendentes;
 const leiturasGestao = [];
 const atrasoGestaoMs = 300;
 let falharLista = false;
@@ -112,6 +115,11 @@ const servidor = createServer(async (req, res) => {
   for await (const parte of req) partes.push(parte);
   const corpo = partes.length ? JSON.parse(Buffer.concat(partes)) : {};
   const json = (dados, status = 200) => res.writeHead(status, { 'content-type':'application/json' }).end(JSON.stringify(dados));
+  const operacaoAcesso = url.pathname.match(/^\/api\/v1\/auth\/(login|cadastro|refresh)\/$/)?.[1];
+  if (req.method === 'POST' && operacaoAcesso) {
+    enviosAcesso[operacaoAcesso]++;
+    if (respostaAcessoPendente?.operacao === operacaoAcesso) await respostaAcessoPendente.promise;
+  }
   if (req.method === 'GET' && url.pathname.startsWith('/api/v1/matrizes/gestao/') && !url.search) {
     leiturasGestao.push(url.pathname);
   }
@@ -129,10 +137,18 @@ const servidor = createServer(async (req, res) => {
     return json({ detail: 'Operação não prevista na simulação de edição.' }, 409);
   }
   switch (url.pathname) {
-    case '/api/v1/auth/login/': return json({ access:'simulado', refresh:'simulado', perfil:perfil() });
+    case '/api/v1/auth/login/':
+      if (corpo.senha === 'invalida') return json({ detail: 'Credenciais inválidas.' }, 401);
+      return json({ access:'simulado', refresh:'simulado', perfil:perfil() });
+    case '/api/v1/auth/refresh/': return json({ access: 'renovado-simulado' });
+    case '/api/v1/auth/cadastro/':
+      if (corpo.email === 'ocupado@example.invalid') return json({ detail: 'E-mail já cadastrado.' }, 409);
+      return json({ ...perfil(), email: corpo.email.toLowerCase() }, 201);
     case '/api/v1/me/': return json(perfil());
     case '/api/v1/cursos/': return json({ resultados:[{id_curso:1,codigo:'CC',nome:'Ciência da Computação — UECE'}] });
-    case '/api/v1/matrizes/': return json({ resultados:matrizes });
+    case '/api/v1/matrizes/':
+      if (matrizesAcessoPendentes) await matrizesAcessoPendentes.promise;
+      return json({ resultados:matrizes });
     case '/api/v1/matrizes/gestao/': {
       if (req.method === 'GET' && falharLista) {
         falharLista = false;
@@ -262,9 +278,207 @@ try {
     await cdp('Input.dispatchMouseEvent', {type:'mousePressed', button:'left', buttons:1, clickCount:1, ...ponto});
     await cdp('Input.dispatchMouseEvent', {type:'mouseReleased', button:'left', buttons:0, clickCount:1, ...ponto});
   }
-  async function login() {
+  async function login(senha = 'simulada') {
     await aguardar(g('#login-email'));
-    await js(`${g('#login-email')}.value='simulado@example.invalid'; ${g('#login-senha')}.value='simulada'; ${g('form')}.requestSubmit()`);
+    await js(`${g('#login-email')}.value='simulado@example.invalid'; ${g('#login-senha')}.value=${JSON.stringify(senha)}; ${g('form')}.requestSubmit()`);
+  }
+  async function pressionarTecla(key, windowsVirtualKeyCode) {
+    await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, windowsVirtualKeyCode });
+    await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key, windowsVirtualKeyCode });
+  }
+  const seletorSobreposto = '.carregamento-sobreposto';
+  const seletorNotificacao = '.notificacao-acesso';
+  const larguraPainel = `${g('.acesso-painel')}.getBoundingClientRect().width`;
+  async function medirAcesso(cadastro) {
+    const medicoes = [];
+    for (const [width, height] of [[1366, 768], [1920, 1080], [390, 844], [320, 568]]) {
+      await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+      const medidas = await js(`(() => {
+        const altura = elemento => elemento.getBoundingClientRect().height;
+        return {
+          viewport: [innerWidth, innerHeight],
+          painel: ${larguraPainel},
+          padding: parseFloat(getComputedStyle(${g('.acesso-painel')}).paddingInlineStart),
+          simbolo: altura(${g('.acesso-marca__simbolo')}),
+          marca: parseFloat(getComputedStyle(${g('.acesso-marca')}).marginBottom),
+          gap: parseFloat(getComputedStyle(${g('.acesso-formulario')}).rowGap),
+          campos: Array.from(document.querySelectorAll('.campo-flutuante__entrada, .seletor-opcoes__controle'), altura),
+          botoes: Array.from(document.querySelectorAll('.botao-acesso'), altura),
+          semCorteHorizontal: document.documentElement.scrollWidth <= innerWidth,
+        };
+      })()`);
+      assert.deepEqual(medidas.viewport, [width, height]);
+      assert.equal(medidas.painel, Math.min(420, width - 24));
+      assert.ok(medidas.padding <= 30);
+      assert.equal(medidas.simbolo, 40);
+      assert.equal(medidas.marca, 18);
+      assert.equal(medidas.gap, cadastro ? 10 : 12);
+      assert.deepEqual(medidas.campos, Array(cadastro ? 5 : 2).fill(46));
+      assert.deepEqual(medidas.botoes, Array(cadastro ? 1 : 2).fill(44));
+      assert.ok(medidas.semCorteHorizontal);
+      medicoes.push(`${width}x${height}=${medidas.painel}px`);
+    }
+    console.log(`${cadastro ? 'Cadastro' : 'Login'}: painel ${medicoes.join(', ')}; campos e seletores 46px, botões 44px, símbolo 40px`);
+  }
+  function aparenciaAcesso() {
+    return js(`Array.from(document.querySelectorAll('.botao-acesso'), botao => {
+      const estilo = getComputedStyle(botao);
+      const interior = getComputedStyle(botao.firstElementChild);
+      return [botao.textContent.trim(), botao.offsetHeight, estilo.opacity, estilo.backgroundImage,
+        estilo.boxShadow, interior.color, interior.backgroundColor];
+    })`);
+  }
+  function segurarResposta(operacao) {
+    const pendente = Promise.withResolvers();
+    respostaAcessoPendente = { operacao, promise: pendente.promise };
+    return () => {
+      respostaAcessoPendente = undefined;
+      pendente.resolve();
+    };
+  }
+  async function verificarEnvioPendente(operacao, aparencia, anterior) {
+    await aguardar(g(`${seletorSobreposto}:modal`));
+    assert.deepEqual(await aparenciaAcesso(), aparencia);
+    assert.ok(await js(`${g('form')}.inert && ${g('form button[type=submit]')}.disabled`));
+    assert.ok(await js(`(() => {
+      const dialogo = ${g(seletorSobreposto)};
+      const r = dialogo.getBoundingClientRect();
+      return dialogo.querySelectorAll('.carregamento-sobreposto__circulos > span').length === 5
+        && dialogo.querySelector('[role=status]').textContent.trim()
+        && r.top === 0 && r.left === 0 && Math.abs(r.width - innerWidth) <= 1
+        && Math.abs(r.height - innerHeight) <= 1 && document.elementFromPoint(4, 4) === dialogo;
+    })()`));
+    await pressionarTecla('Tab', 9);
+    assert.ok(await js(`!${g('form')}.contains(document.activeElement)`));
+    await pressionarTecla('Enter', 13);
+    await pressionarTecla('Escape', 27);
+    await js(`${g('form')}.requestSubmit(); ${g('form')}.requestSubmit()`);
+    assert.ok(await js(`!!${g(`${seletorSobreposto}:modal`)}`));
+    assert.equal(enviosAcesso[operacao], anterior + 1);
+  }
+  async function prepararCadastro() {
+    await clique('Criar conta', '.acesso-convite-cadastro button');
+    await aguardar(g('summary#cadastro-curso'));
+    await js(`${g('summary#cadastro-curso')}.click(); ${g('[aria-labelledby="cadastro-curso-rotulo"] button')}.click()`);
+  }
+  async function enviarCadastro(email, senha = 'simulada-segura') {
+    await js(`
+      ${g('#cadastro-nome')}.value='Aluna simulada';
+      ${g('#cadastro-email')}.value=${JSON.stringify(email)};
+      ${g('#cadastro-senha')}.value=${JSON.stringify(senha)};
+      ${g('form')}.requestSubmit();
+    `);
+  }
+  async function selecionarMatrizCadastro() {
+    await aguardar(g('summary#cadastro-matriz'));
+    await js(`${g('summary#cadastro-matriz')}.click(); ${g('[aria-labelledby="cadastro-matriz-rotulo"] button')}.click()`);
+  }
+  async function verificarEstiloAutofill(rotuloEmail) {
+    await js(`${g('#login-email')}.blur()`);
+    await aguardar(`parseFloat(getComputedStyle(${rotuloEmail}).top) > 20`);
+    await cdp('DOM.enable');
+    await cdp('CSS.enable');
+    const { root } = await cdp('DOM.getDocument');
+    const { nodeId } = await cdp('DOM.querySelector', { nodeId: root.nodeId, selector: '#login-email' });
+    await cdp('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['autofill'] });
+    await esperar(250);
+    const simulouAutofill = await js(`parseFloat(getComputedStyle(${rotuloEmail}).top) < 7`);
+    await cdp('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
+    if (simulouAutofill) {
+      console.log('Rótulo flutua com o estado :autofill forçado no DevTools');
+    } else {
+      console.log('Edge headless sem emulação visual de :autofill; atributos autocomplete e campo pré-preenchido verificados');
+    }
+  }
+  async function verificarAcesso() {
+    await aguardar(g('#login-email'));
+    await medirAcesso(false);
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    const rotuloEmail = g('label[for=login-email]');
+    const topoRotuloVazio = await js(`getComputedStyle(${rotuloEmail}).top`);
+    await cliqueReal('#login-email');
+    await aguardar(`document.activeElement === ${g('#login-email')}`);
+    await aguardar(`parseFloat(getComputedStyle(${rotuloEmail}).top) < 7`);
+    assert.notEqual(topoRotuloVazio, '6px');
+    assert.equal(await js(`${g('#login-email')}.autocomplete`), 'username');
+    assert.equal(await js(`${g('#login-senha')}.autocomplete`), 'current-password');
+    await verificarEstiloAutofill(rotuloEmail);
+    await js(`${g('#login-senha')}.value='simulada'; ${g('[aria-controls=login-senha]')}.click()`);
+    assert.equal(await js(`${g('#login-senha')}.type`), 'text');
+    await js(`${g('[aria-controls=login-senha]')}.click()`);
+    assert.equal(await js(`${g('#login-senha')}.type`), 'password');
+    await js(`${g('form')}.requestSubmit()`);
+    await aguardar(`${g('[role=alert]')}.textContent.includes('Informe seu e-mail')`);
+    assert.equal(enviosAcesso.login, 0);
+    assert.equal(await js(`!!${g(seletorSobreposto)}`), false);
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    const botoesLogin = await aparenciaAcesso();
+    const liberarInvalido = segurarResposta('login');
+    await login('invalida');
+    await verificarEnvioPendente('login', botoesLogin, 0);
+    assert.equal(await js(`getComputedStyle(${g('.carregamento-sobreposto__circulos > span')}).animationDuration`), '1.5s');
+    await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    assert.equal(await js(`getComputedStyle(${g('.carregamento-sobreposto__circulos > span')}).animationName`), 'none');
+    await cdp('Emulation.setEmulatedMedia', { features: [] });
+    liberarInvalido();
+    await aguardar(`!${g(seletorSobreposto)} && ${g('[role=alert]')}.textContent.includes('incorretos')`);
+
+    matrizesAcessoPendentes = Promise.withResolvers();
+    await prepararCadastro();
+    await aguardar(g('#cadastro-matriz[data-carregando]'));
+    assert.equal(await js(`!!${g(seletorSobreposto)}`), false);
+    matrizesAcessoPendentes.resolve();
+    matrizesAcessoPendentes = undefined;
+    await selecionarMatrizCadastro();
+    await medirAcesso(true);
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 420, deviceScaleFactor: 1, mobile: true });
+    await js(`${g('.acesso-alternar-formulario button')}.scrollIntoView({block:'end'})`);
+    assert.ok(await js('scrollY > 0'));
+    assert.equal(await js(`${g('#cadastro-senha')}.autocomplete`), 'new-password');
+    await enviarCadastro('ocupado@example.invalid', 'curta');
+    await aguardar(`${g('form [role=alert]')}.textContent.includes('8 caracteres')`);
+    assert.equal(enviosAcesso.cadastro, 0);
+    assert.equal(await js(`!!${g(seletorSobreposto)}`), false);
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    const botoesCadastro = await aparenciaAcesso();
+    const liberarConflito = segurarResposta('cadastro');
+    await enviarCadastro('ocupado@example.invalid');
+    await verificarEnvioPendente('cadastro', botoesCadastro, 0);
+    assert.ok(await js(`${g('.acesso-alternar-formulario button')}.disabled && !!${g('summary#cadastro-matriz')}`));
+    liberarConflito();
+    await aguardar(`!${g(seletorSobreposto)} && ${g('form [role=alert]')}.textContent.includes('já cadastrado')`);
+    assert.equal(await js(`!!${g(seletorNotificacao)}`), false);
+
+    const liberarCadastro = segurarResposta('cadastro');
+    await enviarCadastro('Nova@example.invalid');
+    await verificarEnvioPendente('cadastro', botoesCadastro, 1);
+    liberarCadastro();
+    await aguardar(`${g(seletorNotificacao)} && !${g(seletorSobreposto)}`);
+    assert.equal(await js(`${g('#login-email')}.value`), 'nova@example.invalid');
+    assert.equal(await js('document.activeElement.id'), 'login-senha');
+    await aguardar(`parseFloat(getComputedStyle(${g('label[for=login-email]')}).top) < 7`);
+    assert.match(await js(`${g('.notificacao-acesso [role=status]')}.textContent`), /Conta criada com sucesso/);
+    assert.equal(await js(`!!${g('form .aviso-acesso--sucesso')}`), false);
+    const dimensoesComAviso = await js(`JSON.stringify(${g('.acesso-painel')}.getBoundingClientRect())`);
+    await clique('×', '.notificacao-acesso button');
+    await aguardar(`!${g(seletorNotificacao)}`);
+    assert.equal(await js(`JSON.stringify(${g('.acesso-painel')}.getBoundingClientRect())`), dimensoesComAviso);
+
+    await prepararCadastro();
+    await selecionarMatrizCadastro();
+    await enviarCadastro('segunda@example.invalid');
+    await aguardar(g(seletorNotificacao));
+    await esperar(3000);
+    assert.ok(await js(`!!${g(seletorNotificacao)}`));
+    await aguardar(`!${g(seletorNotificacao)}`);
+    assert.equal(await js(`${g('#login-email')}.value`), 'segunda@example.invalid');
+    assert.equal(enviosAcesso.cadastro, 3);
+
+    const liberarLogin = segurarResposta('login');
+    await login();
+    await verificarEnvioPendente('login', botoesLogin, 1);
+    liberarLogin();
+    console.log('Login e cadastro: validações locais e da API, sobreposição bloqueante, botões estáveis, notificação por 4s e fechamento antecipado');
   }
   async function selecionarMatriz() {
     await clique('Trocar matriz');
@@ -276,8 +490,15 @@ try {
   }
   await cdp('Runtime.enable');
   await cdp('Page.navigate', {url:`http://127.0.0.1:${servidor.address().port}/`});
-  await login();
-  await aguardar(`${g('.perfil-cracha')}.textContent.includes('Arquivada')`);
+  await verificarAcesso();
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
+  await aguardar(`${g('[data-disciplina-id="101"]')} && !${g(seletorSobreposto)}`);
+  assert.equal(await js(`${g('nav button[aria-current="page"]')}.textContent.trim()`), 'Fluxograma');
+  await cdp('Page.reload');
+  await aguardar(`performance.getEntriesByType('navigation')[0]?.type === 'reload' && ${g('[data-disciplina-id="101"]')}`);
+  assert.equal(await js(`${g('nav button[aria-current="page"]')}.textContent.trim()`), 'Fluxograma');
+  assert.equal(enviosAcesso.refresh, 1);
+  console.log('Aluno inicia no Fluxograma após login e restauração da sessão');
   const navegacaoAluno = 'nav[aria-label="Navegação do aluno"] button';
   assert.deepEqual(
     await js(`Array.from(document.querySelectorAll(${JSON.stringify(navegacaoAluno)}), botao => botao.textContent.trim())`),
@@ -297,6 +518,7 @@ try {
   assert.deepEqual(requisicoesAluno.slice(requisicoesAntesDasAbas), []);
   await clique('Perfil', navegacaoAluno);
   await aguardar(`${g('#titulo-cracha')}.textContent.trim() === 'Aluna de teste'`);
+  assert.match(await js(`${g('.perfil-cracha')}.textContent`), /Arquivada/);
   assert.equal(await js(`!!${g('.perfil-cracha__identidade :is(input, [contenteditable], #titulo-cracha button)')}`), false);
   assert.equal(await js(`
     Array.from(document.querySelectorAll('main :is(button, input, a, [role=button])')).some(elemento =>
@@ -373,6 +595,7 @@ try {
   await selecionarMatriz();
   await clique('Confirmar troca', 'dialog button');
   await aguardar(`${g('.perfil-cracha__dados')}.textContent.includes('Currículo 2027')`);
+  assert.equal(await js(`${g('nav button[aria-current="page"]')}.textContent.trim()`), 'Perfil');
   assert.equal(mudancas, 1);
   await clique('Fluxograma', 'nav button');
   await aguardar(g('[data-disciplina-id="111"]'));

@@ -21,6 +21,7 @@ import {
 } from '../../../dados/repositorioCatalogo';
 
 import { BotaoAcesso } from './BotaoAcesso';
+import { CarregamentoSobreposto } from '../../../componentes/CarregamentoSobreposto';
 import { AvisoAcesso } from './AvisoAcesso';
 
 import { cadastrarAluno } from '../repositorioAutenticacao';
@@ -382,12 +383,15 @@ export function TelaCadastro({
 
 
   return (
+    <>
     <form
       className="acesso-formulario acesso-formulario--cadastro"
       aria-label="Criar conta de aluno"
       onSubmit={enviar}
       noValidate
       data-enviando={ocupado || undefined}
+      aria-busy={ocupado}
+      inert={ocupado}
     >
 
       <h2 className="acesso-titulo-formulario">
@@ -400,7 +404,6 @@ export function TelaCadastro({
         name="nome"
         autoComplete="name"
         maxLength={255}
-        disabled={ocupado}
         required
       />
 
@@ -413,7 +416,6 @@ export function TelaCadastro({
         autoCapitalize="none"
         spellCheck={false}
         maxLength={254}
-        disabled={ocupado}
         required
       />
 
@@ -434,7 +436,6 @@ export function TelaCadastro({
           </button>
         )}
         desabilitado={
-          ocupado ||
           cursos.situacao !== 'sucesso' ||
           cursos.dados.length === 0
         }
@@ -458,7 +459,6 @@ export function TelaCadastro({
           </button>
         )}
         desabilitado={
-          ocupado ||
           cursoId === null ||
           matrizes.situacao !== 'sucesso' ||
           matrizes.dados.length === 0
@@ -472,7 +472,6 @@ export function TelaCadastro({
         name="senha"
         autoComplete="new-password"
         minLength={8}
-        disabled={ocupado}
         required
       />
 
@@ -483,9 +482,8 @@ export function TelaCadastro({
 
       <BotaoAcesso
         type="submit"
-        disabled={consultandoCursos || consultandoMatrizes}
+        disabled={ocupado || consultandoCursos || consultandoMatrizes}
         data-aguardando-dados={consultandoCursos || consultandoMatrizes || undefined}
-        mensagemCarregamento={ocupado ? 'Validando cadastro…' : undefined}
       >
         Criar conta
       </BotaoAcesso>
@@ -506,5 +504,7 @@ export function TelaCadastro({
       </div>
 
     </form>
+    {ocupado && <CarregamentoSobreposto mensagem="Criando sua conta…" />}
+    </>
   );
 }

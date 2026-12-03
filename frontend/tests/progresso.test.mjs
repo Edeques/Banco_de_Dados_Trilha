@@ -68,6 +68,15 @@ test('coordenação tem uma página e rejeita estado antigo de Fluxograma e Perf
   assert.deepEqual(navegacao.obterPaginas('ALUNO').map(p => p.id), ['fluxograma', 'matricula', 'planejamentos', 'perfil']);
 });
 
+test('aluno abre no Fluxograma e conserva uma aba permitida', () => {
+  assert.equal(navegacao.obterPaginaInicial('ALUNO'), 'fluxograma');
+  assert.equal(navegacao.obterPaginaInicial('COORDENADOR'), 'coordenacao');
+  assert.equal(navegacao.resolverPagina('ALUNO', 'coordenacao'), 'fluxograma');
+  for (const pagina of ['fluxograma', 'matricula', 'planejamentos', 'perfil']) {
+    assert.equal(navegacao.resolverPagina('ALUNO', pagina), pagina);
+  }
+});
+
 test('caminho usa IDs curriculares, relações transitivas e modos direcionais', () => {
   const lista = [[1, []], [2, [1]], [3, [2]], [4, [2]], [5, []]].map(
     ([id_item_matriz, pre_requisitos]) => ({ id_item_matriz, pre_requisitos }),

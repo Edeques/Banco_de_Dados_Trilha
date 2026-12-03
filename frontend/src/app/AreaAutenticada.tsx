@@ -9,6 +9,7 @@ import {
 
 import {
   obterPaginas,
+  obterPaginaInicial,
   podeNavegar,
   resolverPagina,
   type Pagina,
@@ -43,7 +44,7 @@ export function AreaAutenticada({
   aoSair,
 }: PropriedadesAreaAutenticada) {
 
-  const [destino, definirPagina] = useState<Pagina>(() => resolverPagina(perfil.papel, 'perfil'));
+  const [destino, definirPagina] = useState<Pagina>(() => obterPaginaInicial(perfil.papel));
   const pagina = resolverPagina(perfil.papel, destino);
 
   const [nomeCurso, definirNomeCurso] =

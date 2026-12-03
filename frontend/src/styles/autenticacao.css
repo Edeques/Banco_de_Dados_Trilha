@@ -13,9 +13,9 @@
   min-height: 100vh;
   min-height: 100svh;
 
-  padding: 28px 18px 38px;
+  padding: 22px 16px 28px;
 
-  overflow: hidden;
+  overflow: clip;
 
   background: var(--gradiente-autenticacao);
 }
@@ -78,9 +78,9 @@
   align-items: center;
   justify-content: center;
 
-  width: min(100%, 480px);
+  width: min(100%, 420px);
 
-  padding: 24px clamp(18px, 6vw, 40px) 26px;
+  padding: 20px clamp(16px, 5vw, 30px) 22px;
 
   border-radius: var(--raio-painel);
 
@@ -99,11 +99,11 @@
   align-items: center;
   justify-content: center;
 
-  gap: 12px;
+  gap: 10px;
 
-  width: min(100%, 460px);
+  width: 100%;
 
-  margin-bottom: 24px;
+  margin-bottom: 18px;
 
   text-align: left;
 }
@@ -112,10 +112,10 @@
 .acesso-marca__simbolo {
   display: block;
 
-  flex: 0 0 46px;
+  flex: 0 0 40px;
 
-  width: 46px;
-  height: 46px;
+  width: 40px;
+  height: 40px;
 
   overflow: hidden;
 
@@ -147,7 +147,7 @@
 .acesso-marca__identidade h1 {
   color: var(--cor-primaria-escura);
 
-  font-size: 1.7rem;
+  font-size: 1.5rem;
   font-weight: 800;
   letter-spacing: -0.06em;
   line-height: 1;
@@ -170,14 +170,38 @@
   display: flex;
   flex-direction: column;
 
-  gap: 13px;
-
-  width: min(100%, 460px);
+  width: 100%;
 }
 
 
 .acesso-formulario--login {
-  gap: 16px;
+  gap: 12px;
+}
+
+.acesso-formulario .campo-flutuante__entrada {
+  height: 46px;
+  padding: 18px 12px 5px;
+  font-size: 0.875rem;
+}
+
+.acesso-formulario .campo-flutuante--senha .campo-flutuante__entrada {
+  padding-inline-end: 72px;
+}
+
+.acesso-formulario .campo-flutuante__rotulo {
+  left: 12px;
+  max-width: calc(100% - 24px);
+  font-size: 0.83rem;
+}
+
+.acesso-formulario .campo-flutuante--senha .campo-flutuante__rotulo {
+  max-width: calc(100% - 84px);
+}
+
+.acesso-formulario .campo-flutuante__entrada:is(:focus, :not(:placeholder-shown), :autofill, :-webkit-autofill)
+  + .campo-flutuante__rotulo {
+  top: 6px;
+  font-size: 0.67rem;
 }
 
 .acesso-formulario .campo-flutuante__entrada:focus-visible,
@@ -202,7 +226,7 @@
   justify-content: center;
 
   width: 100%;
-  min-height: 52px;
+  min-height: 44px;
 
   padding: 3px;
 
@@ -218,7 +242,7 @@
 
   color: var(--cor-texto-invertido);
 
-  font-size: 0.94rem;
+  font-size: 0.875rem;
   font-weight: 700;
   line-height: 1.15;
 
@@ -239,14 +263,13 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
 
   flex: 1;
 
   width: 100%;
-  min-height: 46px;
+  min-height: 38px;
 
-  padding: 12px 22px;
+  padding: 7px 16px;
 
   border-radius: 6px;
 
@@ -291,30 +314,7 @@
 }
 
 /* Envio pendente: preservar a aparência normal, sem liberar outro envio. */
-.botao.botao-acesso[data-carregando]:disabled {
-  opacity: 1;
-  cursor: progress;
-  box-shadow: 0 10px 22px
-    color-mix(in srgb, var(--cor-primaria) 22%, transparent);
-}
-
-.acesso-formulario[data-enviando] .campo-flutuante__entrada:disabled,
-.acesso-formulario[data-enviando] .seletor-opcoes__controle:disabled {
-  background-color: var(--cor-superficie);
-  color: var(--cor-texto);
-  -webkit-text-fill-color: var(--cor-texto);
-  opacity: 1;
-  cursor: progress;
-}
-
-.acesso-formulario[data-enviando] .acao-texto-acesso:disabled,
-.acesso-formulario[data-enviando] .botao--secundario:disabled {
-  color: var(--cor-primaria-escura);
-  opacity: 1;
-  cursor: progress;
-}
-
-/* Quando os catálogos estão sendo consultados, o botão não muda de cor. */
+.acesso-formulario[data-enviando] .botao.botao-acesso:disabled,
 .botao.botao-acesso[data-aguardando-dados]:disabled {
   opacity: 1;
   cursor: progress;
@@ -322,18 +322,25 @@
     color-mix(in srgb, var(--cor-primaria) 22%, transparent);
 }
 
-.acesso-formulario .seletor-opcoes__cabecalho {
-  min-height: 22px;
+.acesso-formulario[data-enviando] .acao-texto-acesso:disabled {
+  color: var(--cor-primaria-escura);
+  opacity: 1;
+  cursor: progress;
+}
+
+.acesso-formulario .seletor-opcoes {
+  gap: 4px;
 }
 
 .acesso-formulario .seletor-opcoes__cabecalho .acao-texto-acesso {
-  min-height: 22px;
+  min-height: 20px;
   padding-block: 2px;
 }
 
 .acesso-formulario .seletor-opcoes__controle {
-  height: 54px;
-  font-size: 0.92rem;
+  height: 46px;
+  padding: 8px 12px;
+  font-size: 0.875rem;
 }
 
 .acesso-formulario .seletor-opcoes__controle[data-carregando]:disabled {
@@ -430,6 +437,53 @@
   }
 }
 
+.notificacao-acesso {
+  position: fixed;
+  z-index: 20;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
+  width: min(420px, calc(100% - 24px));
+  animation: aviso-acesso-entrada 180ms ease-out both;
+}
+
+.notificacao-acesso[data-saindo] {
+  animation: notificacao-acesso-saida 180ms ease-in both;
+}
+
+.notificacao-acesso .aviso-acesso {
+  min-height: 46px;
+  align-items: center;
+  padding-inline-end: 48px;
+  box-shadow: var(--sombra-cabecalho);
+  animation: none;
+}
+
+.notificacao-acesso__fechar {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  translate: 0 -50%;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cor-primaria-escura);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.notificacao-acesso__fechar:hover {
+  background: var(--cor-superficie-alternativa);
+}
+
+@keyframes notificacao-acesso-saida {
+  to { opacity: 0; transform: translateY(-6px); }
+}
 
 /* ==================================================
    Responsividade
@@ -438,15 +492,7 @@
 @media (max-width: 560px) {
 
   .tela-acesso {
-    padding: 24px 12px;
-  }
-
-  .acesso-painel {
-    padding: 24px 18px 26px;
-  }
-
-  .acesso-marca {
-    margin-bottom: 20px;
+    padding: 16px 12px;
   }
 }
 
@@ -458,7 +504,9 @@
     transition: none;
   }
 
-  .aviso-acesso {
+  .aviso-acesso,
+  .notificacao-acesso,
+  .notificacao-acesso[data-saindo] {
     animation: none;
   }
 
@@ -474,15 +522,15 @@
    ================================================== */
 
 .acesso-formulario--cadastro {
-  gap: 13px;
+  gap: 10px;
 }
 
 .acesso-titulo-formulario {
-  margin: 0 0 4px;
+  margin: 0;
 
   color: var(--cor-primaria-escura);
 
-  font-size: 1.25rem;
+  font-size: 1.125rem;
   font-weight: 700;
   text-align: center;
 }
@@ -495,7 +543,7 @@
   flex-direction: column;
   align-items: center;
 
-  gap: 10px;
+  gap: 8px;
 
   margin-top: 2px;
 }
