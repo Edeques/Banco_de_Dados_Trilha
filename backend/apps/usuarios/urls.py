@@ -3,6 +3,7 @@ from django.urls import path
 from .views import (
     CadastroAlunoView,
     LoginView,
+    MatrizAtivaView,
     RenovacaoTokenView,
     PerfilUsuarioView
 )
@@ -12,6 +13,7 @@ app_name = 'usuarios'
 
 
 urlpatterns = [
+    path('me/matriz-ativa/', MatrizAtivaView.as_view(), name='matriz_ativa'),
     path(
         'auth/cadastro/',
         CadastroAlunoView.as_view(),

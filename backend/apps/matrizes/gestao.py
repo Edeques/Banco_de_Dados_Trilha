@@ -4,12 +4,11 @@ from dataclasses import dataclass
 from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from rest_framework.exceptions import APIException, ValidationError
 
-from apps.cursos.models import Curso
 from apps.disciplinas.models import Disciplina
-from apps.ofertas.models import ItemOferta, Oferta
+from apps.ofertas.models import ItemOferta
+from apps.ofertas.servicos import bloquear_curso, consultar_ofertas
 from apps.planejamentos.models import ItemPlanejamento, Planejamento
 from apps.progresso.models import Progresso
 from apps.usuarios.models import Aluno
@@ -31,14 +30,6 @@ PRESERVAR_MATRIZ = 'A matriz possui vínculos acadêmicos ou de oferta e precisa
 class Curriculo:
     itens: list[MatrizDisciplina]
     relacoes: list[tuple[int, int]]
-
-
-def consultar_ofertas(id_curso):
-    ofertas = Oferta.objects.filter(id_curso_id=id_curso)
-    publicadas = ofertas.filter(status='PUBLICADA').filter(
-        Q(data_encerramento__isnull=True) | Q(data_encerramento__gt=timezone.now())
-    )
-    return publicadas, ItemOferta.objects.filter(id_oferta__in=ofertas)
 
 
 def _matrizes(id_curso):
@@ -284,13 +275,8 @@ def consultar_codigo(id_curso, codigo):
     }
 
 
-def _bloquear_curso(id_curso):
-    # Compatível com as chaves estrangeiras gravadas pelo cadastro de aluno.
-    Curso.objects.select_for_update(no_key=True).only('pk').get(pk=id_curso)
-
-
 def _bloquear_matriz(id_curso, id_matriz):
-    _bloquear_curso(id_curso)
+    bloquear_curso(id_curso)
     return get_object_or_404(_matrizes(id_curso).select_for_update(), pk=id_matriz)
 
 
@@ -310,7 +296,7 @@ def _verificar_titulo(matriz):
 
 @transaction.atomic
 def criar_matriz(id_curso, dados):
-    _bloquear_curso(id_curso)
+    bloquear_curso(id_curso)
     matriz = Matriz(id_curso_id=id_curso, **dados)
     _verificar_titulo(matriz)
     matriz.save()

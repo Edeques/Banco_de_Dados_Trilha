@@ -12,6 +12,7 @@ import {
 
 import type {
   DadosLogin,
+  PerfilAluno,
   PerfilUsuario,
 } from './tipos';
 
@@ -33,6 +34,7 @@ let estado: EstadoSessao = {
 let tokenAcesso: string | null = null;
 
 let geracao = 0;
+let revisaoMatriz = 0;
 
 let restauracao: Promise<void> | null = null;
 
@@ -55,6 +57,33 @@ export function obterIdentidadeSessao(): string | null {
   return estado.situacao === 'autenticado'
     ? `${geracao}:${estado.perfil.id_usuario}`
     : null;
+}
+
+
+export function obterContextoAcademico(): string | null {
+  if (estado.situacao !== 'autenticado' || estado.perfil.papel !== 'ALUNO') return null;
+  return `${obterIdentidadeSessao()}:${estado.perfil.id_matriz_ativa}:${revisaoMatriz}`;
+}
+
+
+export function confirmarPerfilAluno(contexto: string, perfil: PerfilAluno): void {
+  if (
+    contexto !== obterContextoAcademico() ||
+    estado.situacao !== 'autenticado' ||
+    estado.perfil.papel !== 'ALUNO'
+  ) {
+    throw new DOMException('O vínculo acadêmico foi alterado.', 'AbortError');
+  }
+  if (
+    perfil.papel !== 'ALUNO' ||
+    perfil.id_usuario !== estado.perfil.id_usuario ||
+    perfil.id_curso !== estado.perfil.id_curso ||
+    !Number.isSafeInteger(perfil.id_matriz_ativa) || perfil.id_matriz_ativa < 1
+  ) {
+    throw new Error('O servidor retornou um perfil incompatível com a sessão.');
+  }
+  if (perfil.id_matriz_ativa !== estado.perfil.id_matriz_ativa) revisaoMatriz++;
+  atualizarEstado({ situacao: 'autenticado', perfil });
 }
 
 

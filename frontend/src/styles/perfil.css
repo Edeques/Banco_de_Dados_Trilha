@@ -316,3 +316,102 @@
     font-size: 0.64rem;
   }
 }
+.perfil-matriz__rotulo {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.perfil-matriz__rotulo .botao,
+.perfil-matriz__aviso .botao {
+  min-height: 26px;
+  gap: 5px;
+  padding: 3px 5px;
+  font-size: .76rem;
+}
+
+.perfil-matriz__arquivada {
+  margin-left: 7px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: #f0f2f4;
+  color: #4b5660;
+  font-size: .69rem;
+}
+
+.perfil-matriz__aviso {
+  margin-top: 7px;
+  color: #76551c;
+  font-size: .75rem;
+  font-weight: 600;
+}
+
+.perfil-troca-matriz { display: grid; gap: 12px; }
+.perfil-troca-matriz p { font-size: .88rem; overflow-wrap: anywhere; }
+.perfil-troca-matriz p:first-child strong { display: block; }
+
+.perfil-cracha__progresso {
+  margin: 5px 18px 18px;
+  padding: 15px;
+  border: 1px solid #d6e9db;
+  border-radius: 13px;
+  background: #f4faf6;
+  color: var(--perfil-texto);
+}
+
+.perfil-cracha__progresso summary {
+  display: grid;
+  gap: 9px;
+  cursor: pointer;
+}
+
+.perfil-cracha__progresso summary > span {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: .9rem;
+}
+
+.perfil-cracha__progresso summary > span > span {
+  font-size: .8rem;
+  font-weight: 750;
+  color: #20733c;
+}
+
+.perfil-cracha__progresso summary small {
+  color: var(--perfil-texto-secundario);
+  font-size: .76rem;
+}
+
+.perfil-cracha__progresso progress,
+.fluxo-optativas__resumo progress {
+  display: block;
+  appearance: none;
+  border: 1px solid #b6d9c0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #deece2;
+}
+
+.perfil-cracha__progresso progress { width: 100%; height: 18px; }
+.perfil-cracha__progresso progress::-webkit-progress-bar,
+.fluxo-optativas__resumo progress::-webkit-progress-bar { background: #deece2; }
+.perfil-cracha__progresso progress::-webkit-progress-value,
+.fluxo-optativas__resumo progress::-webkit-progress-value { background: linear-gradient(90deg, #168b3d, #2acb65); border-radius: 999px; }
+.perfil-cracha__progresso progress::-moz-progress-bar,
+.fluxo-optativas__resumo progress::-moz-progress-bar { background: linear-gradient(90deg, #168b3d, #2acb65); border-radius: 999px; }
+
+.perfil-cracha__progresso-detalhes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin: 12px 0 0;
+  font-size: .76rem;
+}
+
+.perfil-cracha__progresso-detalhes div { padding: 8px; border: 1px solid #d6e9db; border-radius: 8px; background: #fff; }
+.perfil-cracha__progresso-detalhes dt { font-weight: 750; }
+.perfil-cracha__progresso-detalhes dd { margin: 3px 0 0; }

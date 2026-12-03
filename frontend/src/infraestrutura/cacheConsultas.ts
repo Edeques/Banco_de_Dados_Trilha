@@ -88,6 +88,11 @@ export class CacheConsultas<T> {
     consulta?.controlador.abort();
   }
 
+  publicar(chave: string, valor: T): void {
+    this.invalidar(chave);
+    this.guardarResultado(chave, valor);
+  }
+
   private iniciar(chave: string, carregar: (signal: AbortSignal) => Promise<T>): Consulta<T> {
     const controlador = new AbortController();
     const { signal } = controlador;

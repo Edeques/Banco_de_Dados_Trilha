@@ -1,0 +1,53 @@
+import type { DisciplinaFluxo, SituacaoDisciplina } from '../modelo/tipos';
+
+export const rotulosSituacao: Record<SituacaoDisciplina, string> = {
+  CURSADA: 'Cursada', CURSANDO: 'Cursando', A_CURSAR: 'A cursar',
+};
+
+const iconesSituacao: Record<SituacaoDisciplina, string> = {
+  CURSADA: '✓', CURSANDO: '◷', A_CURSAR: '○',
+};
+
+export function estadoVisual(disciplina: DisciplinaFluxo) {
+  if (disciplina.situacao === 'CURSADA') return 'cursada';
+  if (disciplina.situacao === 'CURSANDO') return 'cursando';
+  return disciplina.requisitos_atendidos ? 'liberada' : 'bloqueada';
+}
+
+interface Propriedades {
+  disciplina: DisciplinaFluxo;
+  foco: boolean;
+  relacionado: boolean;
+  atenuado: boolean;
+  aoSelecionar: (id: number) => void;
+}
+
+export function CartaoDisciplina({ disciplina, foco, relacionado, atenuado, aoSelecionar }: Propriedades) {
+  const estado = estadoVisual(disciplina);
+  return (
+    <button
+      type="button"
+      className="fluxo-cartao"
+      data-disciplina-id={disciplina.id_item_matriz}
+      data-estado={estado}
+      data-relacionada={relacionado}
+      data-atenuada={atenuado}
+      aria-pressed={foco}
+      onClick={() => aoSelecionar(disciplina.id_item_matriz)}
+    >
+      <span className="fluxo-cartao__interior">
+        <span className="fluxo-cartao__meta"><strong>{disciplina.codigo}</strong>{disciplina.creditos} cr</span>
+        <span className="fluxo-cartao__nome">{disciplina.nome}</span>
+        <span className="fluxo-cartao__situacao">
+          <span><i aria-hidden="true">{iconesSituacao[disciplina.situacao]}</i> {rotulosSituacao[disciplina.situacao]}</span>
+          {disciplina.situacao === 'A_CURSAR' && (
+            <strong>{estado === 'liberada' ? 'Liberada' : 'Bloqueada'}</strong>
+          )}
+        </span>
+        {disciplina.min_creditos > 0 && (
+          <span className="fluxo-cartao__minimo"><i aria-hidden="true">●</i> Mínimo: {disciplina.min_creditos} créditos</span>
+        )}
+      </span>
+    </button>
+  );
+}
