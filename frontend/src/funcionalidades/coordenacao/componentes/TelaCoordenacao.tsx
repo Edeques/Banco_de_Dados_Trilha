@@ -12,20 +12,14 @@ import {
   mensagemMatrizes, resultadoIncerto, salvarDisciplina, salvarMatriz,
   type DetalheMatriz, type DisciplinaMatriz, type ResumoMatriz,
 } from '../repositorioMatrizes';
-import { obterAcaoVigencia } from '../regrasFormularios';
+import { obterAcaoVigencia, situacoesMatriz as situacoes } from '../regrasFormularios';
 import { FormularioDisciplina, rotuloTipo } from './FormularioDisciplina';
 import { FormularioMatriz } from './FormularioMatriz';
-
-const situacoes = {
-  RASCUNHO: { nome: 'Rascunho', classe: 'rascunho' },
-  VIGENTE: { nome: 'Vigente', classe: 'vigente' },
-  ARQUIVADA: { nome: 'Arquivada', classe: 'arquivada' },
-} as const;
 
 type Situacao = keyof typeof situacoes;
 type Tela =
   | { tipo: 'lista'; matrizes?: ResumoMatriz[] }
-  | { tipo: 'criacao' }
+  | { tipo: 'criacao'; matrizes: ResumoMatriz[] }
   | { tipo: 'ofertas' }
   | { tipo: 'detalhe'; id: number; matriz?: DetalheMatriz };
 type Dialogo =
@@ -281,11 +275,12 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
             definirSucesso('');
             definirTela({ tipo: 'ofertas' });
           }}>Gestão de ofertas</Botao>
-          <Botao className="coord-criar" disabled={desabilitado || carregando || !!erroLeitura} onClick={() => {
+          <Botao className="coord-criar" disabled={desabilitado || !tela.matrizes || !!erroLeitura} onClick={() => {
+            if (!tela.matrizes) return;
             definirConsulta(null);
             definirErroEscrita('');
             definirSucesso('');
-            definirTela({ tipo: 'criacao' });
+            definirTela({ tipo: 'criacao', matrizes: tela.matrizes });
           }}>Criar matriz</Botao>
         </div>}
         {matriz && <IndicadorSituacao status={matriz.status} />}
@@ -338,6 +333,7 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
         <div className="painel-trilha__conteudo">
           <p>A matriz será criada em rascunho.</p>
           <FormularioMatriz ocupado={ocupado} bloqueado={recuperar}
+            modelos={{ idCurso, matrizes: tela.matrizes }}
             aoSalvar={dados => void executar(() => salvarMatriz(idCurso, dados), mostrarMatriz)} />
         </div>
       </section>}

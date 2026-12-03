@@ -23,6 +23,34 @@ const matrizes = [
   { id_matriz: 11, id_curso: 1, titulo: 'Currículo 2027', status: 'VIGENTE', ano: 2027, qtd_optativas_necessarias: 0 },
   { id_matriz: 12, id_curso: 1, titulo: 'Currículo 2028', status: 'RASCUNHO', ano: 2028, qtd_optativas_necessarias: 0 },
 ];
+const modelos = matrizes.map(matriz => ({
+  ...matriz,
+  qtd_disciplinas: matriz.id_matriz === 10 ? 3 : matriz.id_matriz === 11 ? 1 : 0,
+  qtd_alunos: 0,
+  vinculos: { alunos: false, planejamentos: false, progresso: false, ofertas: false },
+  acoes: { editar: null, tornar_vigente: null, excluir: null, arquivar: null },
+}));
+const leiturasModelo = [];
+const criacoes = [];
+let consultaPendente;
+let perderResposta = false;
+
+function detalheModelo(matriz) {
+  const itens = matriz.id_matriz === 10 ? [
+    [101, 'ALG01', 'Algoritmos', []],
+    [102, 'EST01', 'Estruturas', [101]],
+    [103, 'BD01', 'Banco de dados', [102]],
+  ] : matriz.id_matriz === 11 ? [[111, 'NOV01', 'Disciplina da nova matriz', []]] : [];
+  return {
+    ...matriz, revisao_curriculo: String(matriz.id_matriz).padStart(64, '0'), motivo_copia: null,
+    disciplinas: itens.map(([id, codigo, nome, pre_requisitos], indice) => ({
+      id_item_matriz: id, id_disciplina: id, id_matriz: matriz.id_matriz,
+      codigo, nome, pre_requisitos, semestre: indice + 1,
+      creditos: 4, horas: 60, min_creditos: 0, tipo: 'OBRIGATORIA',
+    })),
+  };
+}
+
 const perfil = () => ({
   papel, id_usuario: papel === 'ALUNO' ? 1 : 2, id_curso: 1, id_matriz_ativa: matrizAtiva,
   nome: papel === 'ALUNO' ? 'Aluna de teste' : 'Coord de teste', email: 'simulado@example.invalid',
@@ -80,7 +108,28 @@ const servidor = createServer(async (req, res) => {
     case '/api/v1/me/': return json(perfil());
     case '/api/v1/cursos/': return json({ resultados:[{id_curso:1,codigo:'CC',nome:'Ciência da Computação — UECE'}] });
     case '/api/v1/matrizes/': return json({ resultados:matrizes });
-    case '/api/v1/matrizes/gestao/': return json({ resultados:[] });
+    case '/api/v1/matrizes/gestao/': {
+      if (req.method !== 'POST') return json({ resultados:modelos });
+      criacoes.push(corpo);
+      const id = 20 + criacoes.length;
+      const idOrigem = corpo.id_matriz_origem;
+      const disciplinas = idOrigem === 10 ? detalheModelo(modelos.find(matriz => matriz.id_matriz === 10)).disciplinas.map(item => ({
+        ...item, id_matriz: id, id_item_matriz: item.id_item_matriz + 100,
+        pre_requisitos: item.pre_requisitos.map(idRequisito => idRequisito + 100),
+      })) : [];
+      const { titulo, ano, qtd_optativas_necessarias } = corpo;
+      const resumo = {
+        ...modelos[2], id_matriz: id, titulo, ano, qtd_optativas_necessarias, qtd_disciplinas: disciplinas.length,
+      };
+      modelos.unshift(resumo);
+      if (perderResposta) {
+        res.writeHead(201, { 'content-type': 'application/json' });
+        res.write('{"id_matriz":');
+        await esperar(50);
+        return res.destroy();
+      }
+      return json({ ...resumo, disciplinas }, 201);
+    }
     case '/api/v1/me/planejamentos/': return json({ resultados:[] });
     case '/api/v1/me/progresso/': return json(progresso());
     case '/api/v1/me/matriz-ativa/':
@@ -89,6 +138,19 @@ const servidor = createServer(async (req, res) => {
       mudancas++;
       return json(perfil());
     default: {
+      const idModelo = Number(url.pathname.match(/^\/api\/v1\/matrizes\/gestao\/(\d+)\/$/)?.[1]);
+      if (idModelo) {
+        leiturasModelo.push(idModelo);
+        if (url.searchParams.get('modelo') !== '1') return json({ detail: 'Consulta inesperada' }, 400);
+        if (consultaPendente?.id === idModelo) {
+          const pendente = consultaPendente;
+          consultaPendente = undefined;
+          pendente.chegou.resolve();
+          await pendente.liberar.promise;
+        }
+        const modelo = modelos.find(matriz => matriz.id_matriz === idModelo);
+        return modelo ? json(detalheModelo(modelo)) : json({ detail: 'Matriz indisponível' }, 404);
+      }
       const gravar = url.pathname.match(/^\/api\/v1\/me\/progresso\/(disciplinas|optativas)\/(\d+)\/$/);
       if (!gravar) return json({ detail:'Rota inesperada' }, 404);
       const id = Number(gravar[2]);
@@ -256,6 +318,93 @@ try {
   await aguardar(`${g('.cabecalho-trilha')}.textContent.includes('Ciência da Computação')`);
   await clique('Gestão de ofertas');
   await aguardar(`document.querySelector('main h1')?.textContent.includes('Gestão de ofertas')`);
+  await clique('Voltar às matrizes');
+  await aguardar(`! ${g('.coord-criar')}.disabled`);
+  await clique('Criar matriz');
+  await aguardar(g('#coord-matriz-origem'));
+  assert.deepEqual(leiturasModelo, []);
+  async function abrirOrigens() {
+    await js(`${g('#coord-matriz-origem')}.focus()`);
+    assert.ok(await js(`document.activeElement === ${g('#coord-matriz-origem')}`));
+    await cdp('Input.dispatchKeyEvent', {type:'rawKeyDown', key:' ', code:'Space', windowsVirtualKeyCode:32});
+    await cdp('Input.dispatchKeyEvent', {type:'keyUp', key:' ', code:'Space', windowsVirtualKeyCode:32});
+    await aguardar(g('.seletor-opcoes__detalhes[open]'));
+  }
+  async function escolherModelo(titulo) {
+    await abrirOrigens();
+    await js(`[...document.querySelectorAll('.coord-modelo .seletor-opcoes__opcao')].find(
+      botao => botao.querySelector('.seletor-opcoes__descricao > span').textContent === ${JSON.stringify(titulo)}
+    ).click()`);
+  }
+  const pendente = { id: 10, chegou: Promise.withResolvers(), liberar: Promise.withResolvers() };
+  consultaPendente = pendente;
+  await escolherModelo('Currículo 2026');
+  await Promise.race([
+    pendente.chegou.promise,
+    esperar(4000, null, {ref:false}).then(() => { throw new Error('Consulta de origem não iniciada.'); }),
+  ]);
+  await aguardar(`${g('.coord-modelo')}.textContent.includes('Carregando disciplinas') && ${g('button[type=submit]')}.disabled`);
+  await escolherModelo('Currículo 2027');
+  await aguardar(`${g('.coord-modelo-lista')}.textContent.includes('Disciplina da nova matriz')`);
+  await clique('Selecionar todas');
+  await aguardar(`${g('.coord-modelo-contagem')}.textContent.includes('1 disciplina escolhida')`);
+  pendente.liberar.resolve();
+  await escolherModelo('Currículo 2026');
+  await aguardar(`${g('.coord-modelo-lista')}.textContent.includes('Banco de dados')`);
+  assert.equal(await js(`document.querySelectorAll('.coord-modelo input:checked').length`), 0);
+  assert.deepEqual(leiturasModelo, [10, 11, 10]);
+  assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'));
+
+  const marcar = indice => js(`document.querySelectorAll('.coord-modelo input[type=checkbox]')[${indice}].click()`);
+  function contagem(escolhidas, automaticos, total) {
+    const numeros = [escolhidas, automaticos, total].map(String);
+    return aguardar(`JSON.stringify(${g('.coord-modelo-contagem')}.textContent.match(/[0-9]+/g)) === ${JSON.stringify(JSON.stringify(numeros))}`);
+  }
+  await marcar(2);
+  await contagem(1, 2, 3);
+  await clique('Conferir disciplinas que serão incluídas', 'summary');
+  assert.equal(await js(`document.querySelectorAll('.coord-modelo-revisao[open] li').length`), 3);
+  await marcar(0);
+  await contagem(2, 1, 3);
+  await marcar(2);
+  await contagem(1, 0, 1);
+  await clique('Selecionar todas');
+  await contagem(3, 0, 3);
+  await clique('Desmarcar todas');
+  await contagem(0, 0, 0);
+  await marcar(2);
+
+  function preencherMatriz(titulo) {
+    return js(`
+      ${g('#matriz-titulo')}.value=${JSON.stringify(titulo)};
+      ${g('#matriz-ano')}.value='2029';
+      ${g('#matriz-meta')}.value='3';
+    `);
+  }
+  await preencherMatriz('Cópia seletiva');
+  await clique('Criar matriz', 'button[type=submit]');
+  await aguardar(`${g('#coord-titulo')}.textContent === 'Cópia seletiva' && ${g('.coord-disciplinas')}`);
+  assert.deepEqual(criacoes, [{
+    titulo: 'Cópia seletiva', ano: 2029, qtd_optativas_necessarias: 3,
+    id_matriz_origem: 10, ids_itens_origem: [103], revisao_curriculo: '10'.padStart(64, '0'),
+  }]);
+  assert.deepEqual(leiturasModelo, [10, 11, 10]);
+  await clique('Voltar às matrizes');
+  await aguardar(`${g('.coord-matrizes')}.textContent.includes('Cópia seletiva')`);
+
+  await clique('Criar matriz');
+  await aguardar(g('#coord-matriz-origem'));
+  assert.match(await js(`${g('#coord-matriz-origem')}.textContent`), /Começar do zero/);
+  await preencherMatriz('Rascunho com resposta perdida');
+  perderResposta = true;
+  await clique('Criar matriz', 'button[type=submit]');
+  await aguardar(`${g('[role=alert]')}.textContent.includes('Não foi possível confirmar')`);
+  assert.equal(await js(`!!${g('button[type=submit]')}`), false);
+  await clique('Atualizar dados');
+  await aguardar(`${g('.coord-matrizes')}.textContent.includes('Rascunho com resposta perdida')`);
+  assert.deepEqual(criacoes[1], { titulo: 'Rascunho com resposta perdida', ano: 2029, qtd_optativas_necessarias: 3 });
+  assert.equal(criacoes.length, 2);
+  console.log('US-04 a 390 px: consulta sob demanda, troca de origem, pré-requisitos, abertura do rascunho e recuperação sem reenviar');
   assert.deepEqual(excecoes, []);
   console.log('Coordenação abre diretamente, mantém Ofertas, curso e saída');
   console.log(join(diretorio, 'fluxograma-390.png'));

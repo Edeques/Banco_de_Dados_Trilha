@@ -1,33 +1,97 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Botao } from '../../../componentes/Botao';
 import { CampoFlutuante } from '../../../componentes/CampoFlutuante';
+import { SeletorOpcoes } from '../../../componentes/SeletorOpcoes';
 import { AvisoAcesso } from '../../autenticacao/componentes/AvisoAcesso';
-import type { DadosMatriz } from '../repositorioMatrizes';
+import { obterIdentidadeSessao } from '../../autenticacao/sessao';
+import {
+  consultarModeloMatriz, mensagemMatrizes,
+  type DadosCriacaoMatriz, type DadosMatriz, type MatrizModelo, type ResumoMatriz,
+} from '../repositorioMatrizes';
+import { completarPreRequisitos, situacoesMatriz } from '../regrasFormularios';
+import { rotuloTipo } from './FormularioDisciplina';
 import { INTEIRO_MAXIMO, useValidacaoFormulario } from './useValidacaoFormulario';
 
 interface Propriedades {
   matriz?: DadosMatriz;
+  modelos?: { idCurso: number; matrizes: ResumoMatriz[] };
   ocupado: boolean;
   bloqueado: boolean;
-  aoSalvar: (dados: DadosMatriz) => void;
+  aoSalvar: (dados: DadosCriacaoMatriz) => void;
 }
 
-export function FormularioMatriz({ matriz, ocupado, bloqueado, aoSalvar }: Propriedades) {
+type Origem = { id: number };
+type ConsultaModelo = { origem: Origem } & ({ matriz: MatrizModelo } | { erro: string });
+
+export function FormularioMatriz({ matriz, modelos, ocupado, bloqueado, aoSalvar }: Propriedades) {
   const formulario = useRef<HTMLFormElement>(null);
   const validacao = useValidacaoFormulario();
+  const [origem, definirOrigem] = useState<Origem>();
+  const [consulta, definirConsulta] = useState<ConsultaModelo>();
+  const [escolhidas, definirEscolhidas] = useState<ReadonlySet<number>>(() => new Set());
+  const idCurso = modelos?.idCurso;
+  const identidade = obterIdentidadeSessao();
+  const resultado = consulta?.origem === origem ? consulta : undefined;
+  const modelo = resultado && 'matriz' in resultado ? resultado.matriz : undefined;
+  const incluidas = useMemo(
+    () => modelo ? completarPreRequisitos(modelo.disciplinas, escolhidas) : null,
+    [modelo, escolhidas],
+  );
+  const erroModelo = resultado && 'erro' in resultado ? resultado.erro : modelo?.motivo_copia
+    || (modelo && !incluidas ? 'A matriz de origem possui pré-requisitos inválidos.' : '');
+  const totalAutomaticas = incluidas ? incluidas.size - escolhidas.size : 0;
+  const carregandoModelo = !!origem && !resultado;
+  const modeloImpedido = !!origem && (!incluidas || !!erroModelo);
+  const desabilitado = ocupado || bloqueado;
+
   useEffect(() => {
     formulario.current?.reset();
   }, [matriz?.titulo, matriz?.ano, matriz?.qtd_optativas_necessarias]);
 
+  useEffect(() => {
+    if (!origem || idCurso === undefined) return;
+    const controlador = new AbortController();
+    const { signal } = controlador;
+    function aplicar(resultado: ConsultaModelo) {
+      if (!signal.aborted && identidade === obterIdentidadeSessao()) definirConsulta(resultado);
+    }
+    consultarModeloMatriz(idCurso, origem.id, signal)
+      .then(matriz => aplicar({ origem, matriz }))
+      .catch(erro => aplicar({
+        origem, erro: mensagemMatrizes(erro, 'Não foi possível consultar a matriz de origem.'),
+      }));
+    return () => controlador.abort();
+  }, [origem, idCurso, identidade]);
+
+  function selecionarOrigem(id: number) {
+    definirOrigem(id === 0 ? undefined : { id });
+    definirConsulta(undefined);
+    definirEscolhidas(new Set());
+  }
+
+  function selecionarDisciplina(id: number, marcar: boolean) {
+    definirEscolhidas(anteriores => {
+      const proximas = new Set(anteriores);
+      if (marcar) proximas.add(id);
+      else proximas.delete(id);
+      return proximas;
+    });
+  }
+
   return (
     <form ref={formulario} className="coord-form" noValidate onInput={validacao.limpar} onSubmit={evento => {
       evento.preventDefault();
-      if (bloqueado || ocupado || !validacao.validar(evento.currentTarget)) return;
+      if (desabilitado || modeloImpedido || !validacao.validar(evento.currentTarget)) return;
       const campos = new FormData(evento.currentTarget);
       aoSalvar({
         titulo: String(campos.get('titulo')).trim(),
         ano: Number(campos.get('ano')),
         qtd_optativas_necessarias: Number(campos.get('meta')),
+        ...(modelo && {
+          id_matriz_origem: modelo.id_matriz,
+          ids_itens_origem: [...escolhidas],
+          revisao_curriculo: modelo.revisao_curriculo,
+        }),
       });
     }}>
       <fieldset className="coord-campos" disabled={ocupado}>
@@ -43,9 +107,76 @@ export function FormularioMatriz({ matriz, ocupado, bloqueado, aoSalvar }: Propr
           min={0} max={INTEIRO_MAXIMO} defaultValue={matriz?.qtd_optativas_necessarias ?? 0}
           readOnly={bloqueado} />
       </fieldset>
+      {modelos && <section className="coord-modelo" aria-labelledby="coord-modelo-titulo">
+        <h3 id="coord-modelo-titulo">Usar uma matriz como modelo <small>Opcional</small></h3>
+        {modelos.matrizes.length > 0 ? <SeletorOpcoes
+          id="coord-matriz-origem" rotulo="Matriz de origem" valor={origem?.id ?? 0}
+          placeholder="Começar do zero" aoSelecionar={selecionarOrigem} desabilitado={desabilitado}
+          opcoes={[
+            { id: 0, nome: 'Começar do zero', detalhe: 'Rascunho vazio' },
+            ...modelos.matrizes.map(item => ({
+              id: item.id_matriz,
+              nome: item.titulo,
+              detalhe: `${item.ano} · ${situacoesMatriz[item.status].nome} · ${item.qtd_disciplinas} ${item.qtd_disciplinas === 1 ? 'disciplina' : 'disciplinas'}`,
+            })),
+          ]}
+        /> : <p>Nenhuma matriz disponível como modelo.</p>}
+        {carregandoModelo && <p className="coord-vazio" role="status">Carregando disciplinas…</p>}
+        {erroModelo && origem && <>
+          <AvisoAcesso mensagem={erroModelo} />
+          <Botao variante="secundario" disabled={desabilitado} onClick={() => selecionarOrigem(origem.id)}>
+            Consultar novamente
+          </Botao>
+        </>}
+        {modelo && incluidas && !erroModelo && (modelo.disciplinas.length === 0
+          ? <p role="status">A matriz de origem não possui disciplinas cadastradas.</p>
+          : <>
+            <fieldset className="coord-modelo-disciplinas" disabled={desabilitado}>
+              <legend>Disciplinas a copiar</legend>
+              <p>Os pré-requisitos necessários serão incluídos automaticamente. Você também pode marcá-los para manter a escolha.</p>
+              <div className="coord-modelo-acoes">
+                <Botao variante="secundario" disabled={escolhidas.size === modelo.disciplinas.length}
+                  onClick={() => definirEscolhidas(new Set(modelo.disciplinas.map(item => item.id_item_matriz)))}>
+                  Selecionar todas
+                </Botao>
+                <Botao variante="secundario" disabled={escolhidas.size === 0}
+                  onClick={() => definirEscolhidas(new Set())}>Desmarcar todas</Botao>
+              </div>
+              <div className="coord-modelo-lista">
+                {modelo.disciplinas.map(item => {
+                  const escolhida = escolhidas.has(item.id_item_matriz);
+                  return <label className="coord-requisito" key={item.id_item_matriz}>
+                    <input type="checkbox" checked={escolhida}
+                      onChange={evento => selecionarDisciplina(item.id_item_matriz, evento.target.checked)} />
+                    <span className="coord-requisito-texto"><strong>{item.codigo}</strong>{item.nome}
+                      {!escolhida && incluidas.has(item.id_item_matriz) && <small>Incluída automaticamente</small>}
+                    </span>
+                    {item.tipo === 'OPTATIVA' && <span className="coord-requisito-tipo">{rotuloTipo(item.tipo)}</span>}
+                  </label>;
+                })}
+              </div>
+            </fieldset>
+            <p className="coord-modelo-contagem" role="status">
+              {escolhidas.size} {escolhidas.size === 1 ? 'disciplina escolhida' : 'disciplinas escolhidas'} ·{' '}
+              {totalAutomaticas} {totalAutomaticas === 1 ? 'pré-requisito automático' : 'pré-requisitos automáticos'} ·{' '}
+              {incluidas.size} no total
+            </p>
+            <details className="coord-modelo-revisao">
+              <summary>Conferir disciplinas que serão incluídas</summary>
+              {incluidas.size === 0 ? <p>Nenhuma disciplina selecionada.</p> : <ul>
+                {modelo.disciplinas.filter(item => incluidas.has(item.id_item_matriz)).map(item => (
+                  <li key={item.id_item_matriz}>
+                    <strong>{item.codigo}</strong> · {item.nome} · {item.semestre}º semestre
+                    {!escolhidas.has(item.id_item_matriz) && <small>Pré-requisito automático</small>}
+                  </li>
+                ))}
+              </ul>}
+            </details>
+          </>)}
+      </section>}
       <AvisoAcesso id="coord-erro-campo" mensagem={validacao.erro} />
       {!bloqueado && <div className="coord-acoes">
-        <Botao type="submit" disabled={ocupado}>
+        <Botao type="submit" disabled={ocupado || modeloImpedido}>
           {ocupado ? 'Salvando…' : matriz ? 'Salvar alterações' : 'Criar matriz'}
         </Botao>
       </div>}

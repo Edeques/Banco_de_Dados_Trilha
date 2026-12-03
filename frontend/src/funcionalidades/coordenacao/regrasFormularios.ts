@@ -1,4 +1,34 @@
-import type { DisciplinaCatalogo, ResumoMatriz } from './repositorioMatrizes';
+import type { DisciplinaCatalogo, DisciplinaMatriz, ResumoMatriz } from './repositorioMatrizes';
+
+export const situacoesMatriz = {
+  RASCUNHO: { nome: 'Rascunho', classe: 'rascunho' },
+  VIGENTE: { nome: 'Vigente', classe: 'vigente' },
+  ARQUIVADA: { nome: 'Arquivada', classe: 'arquivada' },
+} as const;
+
+export function completarPreRequisitos(disciplinas: readonly DisciplinaMatriz[], ids: ReadonlySet<number>) {
+  const porId = new Map(disciplinas.map(item => [item.id_item_matriz, item]));
+  const invalido = porId.size !== disciplinas.length || disciplinas.some(item =>
+    !Array.isArray(item.pre_requisitos) || item.pre_requisitos.some(id => {
+      const requisito = porId.get(id);
+      return !requisito || requisito.semestre >= item.semestre;
+    })
+  );
+  if (invalido || [...ids].some(id => !porId.has(id))) return null;
+
+  const incluidos = new Set(ids);
+  const pendentes = [...incluidos];
+  while (pendentes.length > 0) {
+    const id = pendentes.pop()!;
+    for (const requisito of porId.get(id)!.pre_requisitos) {
+      if (!incluidos.has(requisito)) {
+        incluidos.add(requisito);
+        pendentes.push(requisito);
+      }
+    }
+  }
+  return incluidos;
+}
 
 export type ConsultaDisciplina = { revisao: number } & (
   { disciplina: DisciplinaCatalogo | null; erro?: never } |

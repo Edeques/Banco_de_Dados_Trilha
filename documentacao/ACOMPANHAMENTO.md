@@ -2,11 +2,11 @@
 
 ## Metodologia
 
-Cada etapa segue para aceitação antes de começar a próxima. Por decisão do responsável, US-02, US-06, US-07, US-08, US-09 e US-14 formam um único bloco com uma rodada de aceitação.
+Cada etapa segue para aceitação. O responsável liberou o bloco US-02, US-06, US-07, US-08, US-09 e US-14 para continuidade do desenvolvimento após validar a correção de Planejar no navegador. Os refinamentos visuais e os demais testes manuais seguem para a rodada consolidada.
 
 ## Ordem das histórias
 
-US-01 → US-03 → bloco US-02, US-06, US-07, US-08, US-09 e US-14 → US-04 → US-10 → US-05 → US-11 → US-13 → US-12.
+US-01 → US-03 → bloco US-02, US-06, US-07, US-08, US-09 e US-14 → US-04 → revisão geral do sistema → retomada das histórias pendentes.
 
 ## US-01 — Planejamento acadêmico
 
@@ -116,7 +116,7 @@ Todas as operações administrativas usam `SomenteCoordenador` e o curso da sess
 | Método e caminho | Entrada e resposta |
 | --- | --- |
 | `GET /` | `{ resultados }` com os dados da matriz, `qtd_alunos`, `qtd_disciplinas`, `vinculos` e `acoes`. |
-| `POST /` | `titulo`, `ano` e `qtd_optativas_necessarias` (padrão 0). Retorna detalhe com HTTP 201. |
+| `POST /` | `titulo`, `ano` e `qtd_optativas_necessarias` (padrão 0). A US-04 acrescenta o modelo opcional descrito abaixo. Retorna detalhe com HTTP 201. |
 | `GET /{id}/` e `PATCH /{id}/` | O GET lê o detalhe. O PATCH aceita os campos do cadastro e devolve o detalhe confirmado. |
 | `POST /{id}/vigencia/` e `POST /{id}/arquivamento/` | Mudanças explícitas de situação. Retornam detalhe com HTTP 200. |
 | `DELETE /{id}/` | HTTP 204 para exclusão física. Vínculos protegidos retornam HTTP 409 com `codigo: matriz_protegida` quando o bloqueio por oferta ativa de uma matriz VIGENTE não se aplica. |
@@ -153,7 +153,7 @@ Em `acoes`, `null` indica ação disponível e uma mensagem indica o motivo do b
 
 ## US-02, US-06, US-07, US-08, US-09 e US-14 — Matriz ativa e progresso do aluno
 
-As seis histórias estão **aguardando uma única rodada de aceitação**. A US-04 será a próxima implementação após a aceitação deste bloco.
+As seis histórias foram integradas à `main` pelo merge `60b1739` e **liberadas para continuidade do desenvolvimento** pelo responsável. A US-04 foi definida como a próxima implementação, na branch `desenvolvimento/us-04` criada a partir desse commit, que também contém as US-01 e US-03. As pendências de aceitação do bloco permanecem registradas nesta seção.
 
 - **US-02.** O Perfil permite escolher outra matriz vigente do curso. A confirmação apresenta a origem, o destino e a preservação do histórico. Uma matriz ativa arquivada continua utilizável até o aluno trocar seu vínculo. A troca atualiza a sessão e a elegibilidade para criar planejamentos. Cada planejamento mantém a matriz original.
 - **US-06 e US-07.** O fluxograma organiza obrigatórias por semestre e optativas selecionadas em Minhas optativas. O foco destaca as relações transitivas nos modos Caminho completo, Pré-requisitos e Disciplinas posteriores. O painel de detalhes informa ementa, carga horária, requisitos e situação. As setas contornam colunas intermediárias e são recalculadas com a geometria do painel e o zoom. O mapa acompanha a tela cheia nativa quando disponível e usa ampliação por CSS como alternativa.
@@ -201,11 +201,50 @@ Os caminhos usam o prefixo `/api/v1`. As novas rotas usam `SomenteAluno` e ident
 - A criação mantém a ordem aluno → matriz. As demais escritas bloqueiam primeiro o aluno, revalidam a matriz ativa e só então bloqueiam o planejamento e, quando necessário, o item curricular. A troca de matriz mantém a ordem curso → aluno. As proteções de vínculos históricos da US-03 continuam valendo.
 - Ao confirmar a mudança na sessão, Planejar descarta lista, seleção, detalhe e respostas pendentes do vínculo anterior. As leituras de planejamentos enviam `Cache-Control: no-store`. Fluxograma e Perfil continuam sincronizados pela sessão.
 - Passaram `npm run verificar`, `npm run testar` (58 testes, incluindo os 55 anteriores) e `npm run build`. Com `config.settings_isolado` e PostgreSQL desabilitado, passaram `manage.py check`, `manage.py makemigrations --check --dry-run` e 13 testes sem banco. Os três novos testes de integração de Planejar aguardam PostgreSQL isolado, descartável e autorizado.
-- Por decisão do responsável, os refinamentos visuais e os demais testes manuais seguem adiados. Na próxima rodada de aceitação, resta conferir no navegador a listagem após a troca, o bloqueio do acesso direto a um plano da matriz anterior e a recuperação do plano original ao retornar. A US-04 continua prevista após a aceitação do bloco.
+- O responsável validou no navegador a correção dos planejamentos por matriz ativa. Por sua decisão, os refinamentos visuais e os demais testes manuais do roteiro do bloco seguem pendentes para a revisão consolidada após a US-04.
 
 ### Decisão futura para US-05 e US-11 — Optativas na matrícula
 
 A consulta de ofertas deve considerar todas as optativas ofertadas que pertencem à matriz ativa do aluno. A elegibilidade deve aplicar pré-requisitos, créditos mínimos, situação acadêmica e as demais regras de matrícula. Uma optativa ofertada e elegível fica disponível mesmo sem seleção no fluxograma. Uma optativa selecionada que esteja fora da oferta fica indisponível para matrícula. O campo `optativa_selecionada` é independente da oferta e fica fora dos critérios de filtragem e elegibilidade.
+
+## US-04 — Cópia de disciplinas entre matrizes
+
+Implementada em `desenvolvimento/us-04`, **validada pelo responsável no navegador e liberada para integração à `main`**. O formulário compacto, em uma página, permite começar do zero ou escolher uma matriz do mesmo curso em qualquer uma das três situações. A coordenação consulta somente o detalhe do modelo escolhido, com descarte de respostas da origem ou sessão anterior. Trocar de modelo limpa a seleção. A prévia distingue escolhas explícitas de pré-requisitos automáticos e permite conferir o resultado antes de gravar.
+
+### Contrato e regras da cópia
+
+- `GET /api/v1/matrizes/gestao/{id}/?modelo=1` inclui `revisao_curriculo`, a impressão digital do currículo consultado, e `motivo_copia`, uma mensagem quando o modelo é inconsistente ou `null` quando é válido. O detalhe padrão mantém seu formato anterior.
+- `POST /api/v1/matrizes/gestao/` mantém `titulo`, `ano` e `qtd_optativas_necessarias`. Ao criar com modelo, envie juntos `id_matriz_origem`, `ids_itens_origem` com os IDs curriculares escolhidos explicitamente e `revisao_curriculo` recebida no GET da origem. A lista pode ser vazia. Para começar do zero, omita os três campos. O PATCH rejeita esses campos.
+- A API valida o papel de coordenador, o curso da origem, os dados gerais e a unicidade de nome e ano. Origem indisponível ou de outro curso retorna HTTP 404, itens de outra matriz retornam HTTP 400 e currículo alterado ou inconsistente retorna HTTP 409. Uma seleção desatualizada exige nova consulta.
+- O servidor calcula os pré-requisitos transitivos a partir da origem e rejeita relações externas e relações que contrariem a ordem de semestres, incluindo ciclos. Uma escolha explícita permanece quando deixa de ser necessária para outra disciplina. A criação permite rascunhos incompletos, inclusive durante oferta publicada e com disciplinas ofertadas.
+- O rascunho preserva os dados gerais informados e reaproveita cada `Disciplina` do catálogo. Cada `MatrizDisciplina` recebe um novo ID e preserva semestre, créditos, horas, tipo e mínimo de créditos. Os pré-requisitos são reconstruídos somente entre os novos itens. Alunos, progresso, seleção de optativas, planejamentos, ofertas e vínculos históricos ficam fora da cópia. Nome e ementa seguem protegidos pelos vínculos do cadastro geral.
+
+### Transação e recuperação
+
+- A criação bloqueia primeiro o curso, depois a matriz de origem. As escritas da gestão curricular, do progresso e do vínculo acadêmico já compartilham o bloqueio inicial do curso. Isso estabiliza a leitura curricular e preserva a ordem de bloqueios existente. A revisão é recalculada sob os bloqueios antes de gravar. A matriz, os itens e os pré-requisitos são persistidos numa transação única, com inserções em lote para itens e relações.
+- A resposta HTTP 201 fornece o ID e o detalhe do rascunho. O frontend invalida os caches da gestão, abre o detalhe confirmado e consulta a listagem atualizada ao voltar. Quando o frontend recebe uma falha de resultado incerto, exige atualizar os dados para conferir se a matriz foi criada antes de permitir outra escrita. A unicidade de nome e ano por curso também protege contra repetições pelo transporte.
+
+### Validação e aceitação
+
+- Passaram `npm run verificar`, `npm run testar` com 60 testes e `npm run build` com 86 módulos. Os 58 testes frontend anteriores foram preservados.
+- Foram consultados os componentes, regras e estilos de `referencia-prototipo/src`, com a ordem de importação em `main.tsx`. O cenário em Edge headless passou com a API simulada em loopback. Em 390 px, verificou a abertura do seletor pelo teclado, a consulta sob demanda, a troca de origem com resposta atrasada, a seleção individual e em lote, a revisão transitiva, a abertura do detalhe pelo ID confirmado e a recuperação após interrupção da resposta HTTP 201.
+- Com `config.settings_isolado` e PostgreSQL desabilitado, passaram `manage.py check`, `manage.py makemigrations --check --dry-run` e 16 testes sem banco, incluindo os 13 anteriores. O grafo offline manteve `matrizes.0003` e `progresso.0002` como últimas migrações dos respectivos apps.
+- Foram descobertos nove novos testes de integração da US-04. A execução, a validação de concorrência real e o plano conectado de migrações aguardam PostgreSQL descartável e autorizado. Nesse ambiente, em `backend/`, executar `python manage.py test apps.matrizes.test_copia.CopiaMatrizesPostgreSQLTest --settings=config.settings_isolado` seguindo a configuração de loopback da US-03.
+- Para a revisão funcional, fica registrado o roteiro manual da US-04. Criar um rascunho vazio, repetir com uma origem arquivada, conferir uma cópia transitiva e outra integral, alterar os dados curriculares da cópia e conferir a origem. Testar a recuperação após conflito ou perda da resposta, teclado e tela estreita.
+
+## Revisão geral do sistema
+
+O desenvolvimento de novas histórias fica temporariamente suspenso para a revisão geral do Trilha. Os refinamentos visuais e os testes manuais que continuam pendentes serão tratados nas etapas correspondentes.
+
+0. Consolidação da versão atual.
+1. Revisão funcional completa.
+2. Diagnóstico de arquitetura, desempenho e interface.
+3. Refatoração estrutural.
+4. Otimização de desempenho.
+5. Revisão e padronização visual.
+6. Validação final.
+
+As histórias US-10, US-05, US-11, US-12 e US-13 serão retomadas após a revisão.
 
 ## Ferramentas de desenvolvimento
 

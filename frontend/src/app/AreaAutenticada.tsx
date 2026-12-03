@@ -29,7 +29,7 @@ import {
 import { TelaCoordenacao } from '../funcionalidades/coordenacao/componentes/TelaCoordenacao';
 import { TelaFluxograma } from '../funcionalidades/fluxograma/componentes/TelaFluxograma';
 import { PainelFuncionalidadePendente } from './componentes/PainelFuncionalidadePendente';
-import { obterContextoAcademico } from '../funcionalidades/autenticacao/sessao';
+import { obterContextoAcademico, obterIdentidadeSessao } from '../funcionalidades/autenticacao/sessao';
 
 import type {
   PerfilUsuario,
@@ -147,7 +147,7 @@ export function AreaAutenticada({
 
         {perfil.papel === 'COORDENADOR' ? (
 
-            <TelaCoordenacao idCurso={perfil.id_curso} />
+            <TelaCoordenacao key={obterIdentidadeSessao()} idCurso={perfil.id_curso} />
 
         ) : pagina === 'perfil' ? (
 
