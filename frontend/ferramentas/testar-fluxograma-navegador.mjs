@@ -32,6 +32,7 @@ const modelos = matrizes.map(matriz => ({
 }));
 const leiturasModelo = [];
 const criacoes = [];
+const requisicoesAluno = [];
 let consultaPendente;
 let perderResposta = false;
 
@@ -99,6 +100,7 @@ const servidor = createServer(async (req, res) => {
       return res.writeHead(404).end();
     }
   }
+  if (papel === 'ALUNO') requisicoesAluno.push({ metodo: req.method, caminho: url.pathname });
   const partes = [];
   for await (const parte of req) partes.push(parte);
   const corpo = partes.length ? JSON.parse(Buffer.concat(partes)) : {};
@@ -236,6 +238,33 @@ try {
   await cdp('Page.navigate', {url:`http://127.0.0.1:${servidor.address().port}/`});
   await login();
   await aguardar(`${g('.perfil-cracha')}.textContent.includes('Arquivada')`);
+  const navegacaoAluno = 'nav[aria-label="Navegação do aluno"] button';
+  assert.deepEqual(
+    await js(`Array.from(document.querySelectorAll(${JSON.stringify(navegacaoAluno)}), botao => botao.textContent.trim())`),
+    ['Fluxograma', 'Matrícula', 'Planejar', 'Perfil'],
+  );
+  const requisicoesAntesDasAbas = requisicoesAluno.length;
+  await clique('Matrícula', navegacaoAluno);
+  await aguardar(`${g('#titulo-funcionalidade')}.textContent.trim() === 'Matrícula'`);
+  const painelPendente = 'main section[aria-labelledby="titulo-funcionalidade"] .painel-trilha';
+  const painelMatricula = await js(`${g(painelPendente)}.outerHTML`);
+  assert.match(painelMatricula, /Esta funcionalidade está em desenvolvimento\./);
+  await clique('Planejar', navegacaoAluno);
+  await aguardar(`${g('#titulo-funcionalidade')}.textContent.trim() === 'Planejar'`);
+  assert.equal(await js(`${g(painelPendente)}.outerHTML`), painelMatricula);
+  assert.equal(await js(`!!${g('.tela-planejamentos')}`), false);
+  await aguardar(`${g('nav button[aria-current="page"]')}.textContent.trim() === 'Planejar'`);
+  assert.deepEqual(requisicoesAluno.slice(requisicoesAntesDasAbas), []);
+  await clique('Perfil', navegacaoAluno);
+  await aguardar(`${g('#titulo-cracha')}.textContent.trim() === 'Aluna de teste'`);
+  assert.equal(await js(`!!${g('.perfil-cracha__identidade :is(input, [contenteditable], #titulo-cracha button)')}`), false);
+  assert.equal(await js(`
+    Array.from(document.querySelectorAll('main :is(button, input, a, [role=button])')).some(elemento =>
+      /editar nome|alterar nome/i.test(elemento.textContent + ' ' + (elemento.getAttribute('aria-label') ?? '')))
+  `), false);
+  await aguardar(g('.perfil-cracha__progresso'));
+  console.log('Quatro abas, painel compartilhado em Matrícula e Planejar, zero consultas nas abas pendentes e nome informativo');
+
   await selecionarMatriz();
   await clique('Cancelar', 'dialog button');
   assert.equal(mudancas, 0);
@@ -308,6 +337,8 @@ try {
   await clique('Fluxograma', 'nav button');
   await aguardar(g('[data-disciplina-id="111"]'));
   assert.equal(await js(`!!${g('[data-disciplina-id="101"]')}`), false);
+  assert.deepEqual(requisicoesAluno.filter(({ metodo, caminho }) =>
+    caminho.startsWith('/api/v1/me/planejamentos/') || (metodo === 'PATCH' && caminho === '/api/v1/me/')), []);
   console.log('390 px com rolagem interna, confirmação de matriz e atualização do fluxograma');
 
   await clique('Sair da conta');
