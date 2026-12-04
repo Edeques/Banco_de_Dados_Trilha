@@ -33,6 +33,8 @@ export function CartaoDisciplina({ disciplina, foco, relacionado, atenuado, aoSe
       data-relacionada={relacionado}
       data-atenuada={atenuado}
       aria-pressed={foco}
+      title="Selecione para destacar o caminho; clique novamente para abrir os detalhes. Clique fora para desfazer a seleção."
+      aria-label={`${disciplina.codigo} · ${disciplina.nome}. ${rotulosSituacao[disciplina.situacao]}${disciplina.situacao === 'A_CURSAR' ? ` · ${estado === 'liberada' ? 'Liberada' : 'Bloqueada'}` : ''}${disciplina.min_creditos ? ` · Mínimo de ${disciplina.min_creditos} créditos concluídos` : ''}`}
       onClick={() => aoSelecionar(disciplina.id_item_matriz)}
     >
       <span className="fluxo-cartao__interior">

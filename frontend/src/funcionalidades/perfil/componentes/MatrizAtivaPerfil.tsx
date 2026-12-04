@@ -4,6 +4,7 @@ import { Botao } from '../../../componentes/Botao';
 import { DialogoTrilha } from '../../../componentes/DialogoTrilha';
 import { SeletorOpcoes, type OpcaoSelecao } from '../../../componentes/SeletorOpcoes';
 import { consultarMatrizesDoUsuario, type MatrizApi } from '../../../dados/repositorioCatalogo';
+import { situacoesMatriz } from '../../curriculo/situacoesMatriz';
 import { FeedbackProgresso } from '../../progresso/componentes/FeedbackProgresso';
 import { consultarProgresso, limparErroEscrita, trocarMatrizAtiva } from '../../progresso/servicos/repositorioProgresso';
 import type { useProgresso } from '../../progresso/servicos/useProgresso';
@@ -37,7 +38,11 @@ function DialogoTrocaMatriz({ matriz, estado, aoFechar }: {
   return (
     <DialogoTrilha titulo="Trocar matriz curricular" aoFechar={aoFechar} ocupado={estado.escrevendo}>
       <div className="perfil-troca-matriz">
-        <p>Matriz atual <strong>{matriz.titulo}{matriz.status === 'ARQUIVADA' && ' · Arquivada'}</strong></p>
+        <div className="perfil-troca-matriz__atual">
+          <span>Matriz atual</span>
+          <strong>{matriz.titulo}</strong>
+          <small>{matriz.ano} · {situacoesMatriz[matriz.status].nome}</small>
+        </div>
         <SeletorOpcoes id="perfil-nova-matriz" rotulo="Nova matriz"
           opcoes={Array.isArray(opcoes) ? opcoes : []} valor={idNova} aoSelecionar={definirIdNova}
           carregando={opcoes === 'carregando'} desabilitado={!Array.isArray(opcoes) || opcoes.length === 0 || estado.indisponivel}
@@ -53,8 +58,7 @@ function DialogoTrocaMatriz({ matriz, estado, aoFechar }: {
           </>
         )}
         {nova && (
-          <p>Confirme a troca de <strong>{matriz.titulo}</strong> para <strong>{nova.nome}</strong>.
-            Seus planejamentos, progresso e optativas da matriz anterior permanecerão preservados.</p>
+          <p className="perfil-troca-matriz__nota">Trocar para <strong>{nova.nome}</strong>? Seus dados da matriz anterior serão preservados.</p>
         )}
         {estado.visao?.bloqueado_por_oferta && <p role="note">A troca está bloqueada enquanto houver oferta publicada no curso.</p>}
         <FeedbackProgresso mensagem={estado.erroConsulta || estado.erroEscrita}

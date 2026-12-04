@@ -97,10 +97,18 @@ export function TelaFluxograma() {
     const observador = new ResizeObserver(medir);
     observador.observe(elemento);
     elemento.querySelectorAll('[data-disciplina-id]').forEach(cartao => observador.observe(cartao));
+    // O hover do protótipo desloca o cartão em 2 px. Recalcular ao fim
+    // da transição evita manter uma seta na posição transitória do cartão.
+    function aoTerminarTransicao(evento: TransitionEvent) {
+      if (evento.propertyName === 'transform' && evento.target instanceof HTMLElement
+        && evento.target.matches('[data-disciplina-id]')) medir();
+    }
+    elemento.addEventListener('transitionend', aoTerminarTransicao);
     window.addEventListener('resize', medir);
     return () => {
       cancelAnimationFrame(quadro);
       observador.disconnect();
+      elemento.removeEventListener('transitionend', aoTerminarTransicao);
       window.removeEventListener('resize', medir);
     };
   }, [caminho, zoom, telaCheia]);
@@ -121,7 +129,7 @@ export function TelaFluxograma() {
   useEffect(() => {
     function clicarFora(evento: PointerEvent) {
       if (detalhes || !(evento.target instanceof Element) ||
-          evento.target.closest('[data-disciplina-id], .fluxo-modos, .fluxo-acoes, .fluxo-foco__detalhes')) return;
+          evento.target.closest('[data-disciplina-id], .fluxo-modos, .fluxo-acoes')) return;
       definirFoco(null);
       definirModo('completo');
     }
@@ -188,7 +196,6 @@ export function TelaFluxograma() {
     <section className="fluxograma-aluno" data-escrevendo={estado.escrevendo || undefined} aria-labelledby="titulo-fluxograma">
       <header className="fluxograma-aluno__titulo">
         <h1 className="titulo-pagina" id="titulo-fluxograma">Fluxograma curricular</h1>
-        {visao && <p>{visao.matriz.titulo}{visao.matriz.status === 'ARQUIVADA' && ' · Arquivada'}</p>}
         {estado.atualizando && !detalhes && <small role="status"><CirculosCarregamento localizado /> Atualizando progresso…</small>}
       </header>
       {!visao ? (
@@ -214,12 +221,12 @@ export function TelaFluxograma() {
                 <li data-estado="bloqueada"><i aria-hidden="true" />Bloqueada por requisitos</li>
               </ul>
               <div className="fluxo-acoes">
-                <label>
-                  Zoom <input aria-label="Zoom do fluxograma" type="range" min={50} max={150} step={5}
+                <label className="fluxo-zoom">
+                  <span>Zoom</span><input aria-label="Zoom do fluxograma" type="range" min={50} max={150} step={5}
                     value={zoom} onChange={evento => definirZoom(Number(evento.target.value))} />
                   <output>{zoom}%</output>
                 </label>
-                <Botao aria-pressed={telaCheia} onClick={() => void alternarTelaCheia()}>
+                <Botao className="fluxo-tela-cheia" aria-pressed={telaCheia} onClick={() => void alternarTelaCheia()}>
                   <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2"
                     strokeLinecap="round" strokeLinejoin="round">
                     <path d="m15 15 6 6M15 9l6-6M21 16v5h-5M21 8V3h-5M3 16v5h5m-5 0 6-6M3 8V3h5m1 6L3 3" />
@@ -235,8 +242,7 @@ export function TelaFluxograma() {
                 <div>
                   <strong>{disciplinaFoco?.nome ?? 'Explore as dependências'}</strong>
                   {disciplinaFoco ? (
-                    <button className="fluxo-foco__detalhes" type="button"
-                      onClick={() => definirDetalhes(true)}>Ver informações da disciplina</button>
+                    <span className="fluxo-foco__instrucao">Clique novamente na disciplina para indicar situação</span>
                   ) : <span>Selecione uma disciplina para destacar o caminho.</span>}
                 </div>
               </div>
@@ -253,9 +259,9 @@ export function TelaFluxograma() {
               {semestres.length === 0 ? <p className="fluxo-vazio">Nenhuma disciplina disponível nesta matriz.</p> : (
                 <div className="fluxo-panorama" ref={panorama} style={{ zoom: `${zoom}%` }}>
                   <svg className="fluxo-ligacoes" aria-hidden="true" width="100%" height="100%">
-                    <defs><marker id={idSeta} viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse"
+                    <defs><marker id={idSeta} viewBox="0 0 10 10" refX="8.3" refY="5" markerUnits="userSpaceOnUse"
                       markerWidth="9" markerHeight="9" orient="auto">
-                      <path d="M1 1.2 L8.2 5 L1 8.8 Z" fill="#168c46" />
+                      <path d="M1 1.2 L8.2 5 L1 8.8 Z" fill="#168c46" stroke="#168c46" strokeWidth="0.8" strokeLinejoin="round" />
                     </marker></defs>
                     {caminho && linhas.map(linha => (
                       <g key={linha.chave}>

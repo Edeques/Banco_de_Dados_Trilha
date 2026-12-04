@@ -45,7 +45,6 @@ export function FormularioDisciplina({ disciplina, disciplinas, ocupado, ref, ao
   const resultado = consultar ? avaliarCodigo(consulta, revisao, confirmacao, disciplinas) : undefined;
   const reaproveitada = resultado?.tipo === 'confirmada' ? resultado.disciplina : undefined;
   const geraisBloqueados = !!reaproveitada || !!disciplina?.campos_gerais_bloqueados;
-  const geraisPendentes = !disciplina && resultado?.tipo !== 'nova' && !reaproveitada;
 
   useImperativeHandle(ref, () => ({
     temAlteracoes() {
@@ -128,24 +127,27 @@ export function FormularioDisciplina({ disciplina, disciplinas, ocupado, ref, ao
         pre_requisitos: requisitos,
       });
     }}>
-      <fieldset className="coord-campos" disabled={ocupado}>
-        <CampoFlutuante id="disc-codigo" rotulo="Código" required maxLength={50}
+      <fieldset className="coord-campos coord-campos-disciplina" disabled={ocupado}>
+        <CampoFlutuante id="disc-codigo" className="coord-disciplina-codigo" rotulo="Código" required maxLength={50}
           {...validacao.atributos('disc-codigo')}
           value={codigo} readOnly={!!disciplina} autoFocus={!disciplina}
           onChange={evento => {
             definirCodigo(evento.target.value.replace(/\s/g, '').toUpperCase());
             definirRevisao(atual => atual + 1);
           }} />
-        <CampoFlutuante id="disc-nome" rotulo="Nome" required maxLength={255}
+        <CampoFlutuante id="disc-nome" className="coord-disciplina-nome" rotulo="Nome" required maxLength={255}
           {...validacao.atributos('disc-nome')}
-          value={reaproveitada?.nome ?? nome} readOnly={geraisBloqueados || geraisPendentes}
+          value={reaproveitada?.nome ?? nome} readOnly={geraisBloqueados}
           onChange={evento => definirNome(evento.target.value)} />
+        <SeletorOpcoes id="disc-tipo" rotulo="Tipo" opcoes={tipos} valor={tipo}
+          aoSelecionar={definirTipo} placeholder="Selecione o tipo" desabilitado={ocupado} />
         {resultado?.tipo === 'consultando' && <small className="coord-largura" role="status"><CirculosCarregamento localizado /> Consultando o catálogo…</small>}
         {resultado?.tipo === 'confirmar' && <section className="coord-largura coord-reaproveitar"
           aria-labelledby="coord-reaproveitar" aria-describedby="coord-disc-encontrada">
           <h3 id="coord-reaproveitar">Reaproveitar disciplina?</h3>
           <p id="coord-disc-encontrada" role="status">
             Encontramos <strong>{resultado.disciplina.codigo} · {resultado.disciplina.nome}</strong> no catálogo do curso.
+            Ao confirmar, serão usados o nome e a ementa cadastrados no catálogo.
           </p>
           <div className="coord-acoes">
             <Botao variante="secundario" onClick={() => decidirReaproveitamento(null)}>Cancelar reaproveitamento</Botao>
@@ -171,17 +173,9 @@ export function FormularioDisciplina({ disciplina, disciplinas, ocupado, ref, ao
             definirRevisao(atual => atual + 1);
           }}>Tentar novamente</Botao>
         </div>}
-        <label className="coord-ementa coord-largura">
-          Ementa (opcional)
-          <textarea rows={3} readOnly={geraisBloqueados || geraisPendentes}
-            value={reaproveitada ? reaproveitada.ementa ?? '' : ementa}
-            onChange={evento => definirEmenta(evento.target.value)} />
-        </label>
         <CampoFlutuante id="disc-semestre" rotulo="Semestre" type="number" min={1} max={INTEIRO_MAXIMO}
           {...validacao.atributos('disc-semestre')}
           required value={semestre} onChange={evento => definirSemestre(evento.target.value)} />
-        <SeletorOpcoes id="disc-tipo" rotulo="Tipo" opcoes={tipos} valor={tipo}
-          aoSelecionar={definirTipo} placeholder="Selecione o tipo" desabilitado={ocupado} />
         <CampoFlutuante id="disc-creditos" name="creditos" rotulo="Créditos" type="number"
           {...validacao.atributos('disc-creditos')}
           min={0} max={INTEIRO_MAXIMO} required defaultValue={disciplina?.creditos} />
@@ -191,6 +185,12 @@ export function FormularioDisciplina({ disciplina, disciplinas, ocupado, ref, ao
         <CampoFlutuante id="disc-min-creditos" name="min_creditos" rotulo="Créditos mínimos concluídos"
           {...validacao.atributos('disc-min-creditos')}
           type="number" min={0} max={INTEIRO_MAXIMO} required defaultValue={disciplina?.min_creditos ?? 0} />
+        <label className="coord-ementa coord-largura">
+          Ementa (opcional)
+          <textarea rows={2} readOnly={geraisBloqueados}
+            value={reaproveitada ? reaproveitada.ementa ?? '' : ementa}
+            onChange={evento => definirEmenta(evento.target.value)} />
+        </label>
       </fieldset>
       <AvisoAcesso id="coord-erro-campo" mensagem={validacao.erro} />
 
@@ -201,13 +201,13 @@ export function FormularioDisciplina({ disciplina, disciplinas, ocupado, ref, ao
             <h3>Pré-requisitos</h3>
             <p>Selecione disciplinas dos semestres anteriores.</p>
           </div>
-          <small className="coord-status coord-status--VIGENTE" role="status">{requisitos.length} selecionados</small>
+          <small className="coord-requisitos-contador" role="status">{requisitos.length} selecionados</small>
         </div>
         {invalidos.length > 0 && <div className="coord-requisitos-invalidos">
-          <AvisoAcesso mensagem="Remova os pré-requisitos incompatíveis com o semestre informado." />
+          <div className="coord-requisitos-alerta" role="alert"><span aria-hidden="true">!</span><p>Remova os pré-requisitos incompatíveis com o semestre informado.</p></div>
           {invalidos.map(id => (
-            <Botao key={id} variante="secundario" onClick={() => alternarRequisito(id)}>
-              Remover {disciplinas.find(item => item.id_item_matriz === id)?.nome ?? 'pré-requisito indisponível'}
+            <Botao key={id} className="coord-requisito-invalido" variante="secundario" onClick={() => alternarRequisito(id)}>
+              Remover {disciplinas.find(item => item.id_item_matriz === id)?.nome ?? 'pré-requisito indisponível'} <span aria-hidden="true">×</span>
             </Botao>
           ))}
         </div>}
@@ -222,7 +222,7 @@ export function FormularioDisciplina({ disciplina, disciplinas, ocupado, ref, ao
                     <span className="coord-requisito-texto">
                       <strong>{item.codigo}</strong>
                       <span>{item.nome}</span>
-                      <small className="coord-requisito-tipo">{rotuloTipoDisciplina(item.tipo)}</small>
+                      {item.tipo === 'OPTATIVA' && <small className="coord-requisito-tipo">{rotuloTipoDisciplina(item.tipo)}</small>}
                     </span>
                     <input type="checkbox" checked={requisitos.includes(item.id_item_matriz)}
                       onChange={() => alternarRequisito(item.id_item_matriz)} />

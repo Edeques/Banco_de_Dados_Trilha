@@ -175,24 +175,22 @@ export function FormularioMatriz({ matriz, modelos, ocupado, bloqueado, somenteC
           ? <p role="status">A matriz de origem não possui disciplinas cadastradas.</p>
           : <>
             <fieldset className="coord-modelo-disciplinas" disabled={bloqueado}>
-              <legend>Disciplinas a copiar</legend>
-              <p>Os pré-requisitos necessários serão incluídos automaticamente. Você também pode marcá-los para manter a escolha.</p>
+              <legend className="somente-leitor">Disciplinas a copiar</legend>
+              <p>Ao selecionar disciplinas, os pré-requisitos necessários serão incluídos automaticamente.</p>
               <div className="coord-modelo-acoes">
-                <Botao variante="secundario" disabled={escolhidas.size === modelo.disciplinas.length}
-                  onClick={() => definirEscolhidas(new Set(modelo.disciplinas.map(item => item.id_item_matriz)))}>
-                  Selecionar todas
-                </Botao>
-                <Botao variante="secundario" disabled={escolhidas.size === 0}
-                  onClick={() => definirEscolhidas(new Set())}>Desmarcar todas</Botao>
+                <strong>Disciplinas a copiar</strong>
+                <Botao variante="secundario" onClick={() => definirEscolhidas(
+                  escolhidas.size === modelo.disciplinas.length ? new Set() : new Set(modelo.disciplinas.map(item => item.id_item_matriz))
+                )}>{escolhidas.size === modelo.disciplinas.length ? 'Desmarcar todas' : 'Selecionar todas'}</Botao>
               </div>
               <div className="coord-modelo-lista">
                 {modelo.disciplinas.map(item => {
                   const escolhida = escolhidas.has(item.id_item_matriz);
-                  return <label className="coord-requisito" key={item.id_item_matriz}>
+                  return <label className="coord-requisito coord-copia-item" data-automatica={!escolhida && incluidas.has(item.id_item_matriz) || undefined} key={item.id_item_matriz}>
                     <input type="checkbox" checked={escolhida}
                       onChange={evento => selecionarDisciplina(item.id_item_matriz, evento.target.checked)} />
-                    <span className="coord-requisito-texto"><strong>{item.codigo}</strong>{item.nome}
-                      {!escolhida && incluidas.has(item.id_item_matriz) && <small>Incluída automaticamente</small>}
+                    <span className="coord-requisito-texto"><span><strong>{item.codigo}</strong> · {item.nome}</span>
+                      {!escolhida && incluidas.has(item.id_item_matriz) && <small className="coord-copia-automatica">Incluída automaticamente</small>}
                     </span>
                     {item.tipo === 'OPTATIVA' && <span className="coord-requisito-tipo">{rotuloTipoDisciplina(item.tipo)}</span>}
                   </label>;
@@ -205,12 +203,14 @@ export function FormularioMatriz({ matriz, modelos, ocupado, bloqueado, somenteC
               {incluidas.size} no total
             </p>
             <details className="coord-modelo-revisao">
-              <summary>Conferir disciplinas que serão incluídas</summary>
+              <summary>Conferir disciplinas que serão incluídas <strong>{incluidas.size}</strong></summary>
               {incluidas.size === 0 ? <p>Nenhuma disciplina selecionada.</p> : <ul>
                 {modelo.disciplinas.filter(item => incluidas.has(item.id_item_matriz)).map(item => (
                   <li key={item.id_item_matriz}>
-                    <strong>{item.codigo}</strong> · {item.nome} · {item.semestre}º semestre
-                    {!escolhidas.has(item.id_item_matriz) && <small>Pré-requisito automático</small>}
+                    <span className="coord-revisao-disciplina"><span><strong>{item.codigo}</strong> · {item.nome}</span>
+                      {item.tipo === 'OPTATIVA' && <span className="coord-requisito-tipo">{rotuloTipoDisciplina(item.tipo)}</span>}
+                    </span>
+                    {!escolhidas.has(item.id_item_matriz) && <em>Incluída por pré-requisito</em>}
                   </li>
                 ))}
               </ul>}

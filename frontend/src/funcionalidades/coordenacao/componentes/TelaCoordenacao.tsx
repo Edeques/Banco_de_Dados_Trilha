@@ -139,6 +139,19 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
     else if (acao?.botao) abrirDialogo({ tipo: 'vigencia', matriz });
   }
 
+  function pedirExclusaoMatriz(matriz: ResumoMatriz) {
+    if (emEscrita.current || bloquearEscrita) return;
+    const acao = obterAcaoExclusaoMatriz(matriz);
+    if (!acao.botao) notificar(acao.mensagem, 'advertencia');
+    else abrirDialogo({ tipo: 'exclusao', matriz });
+  }
+
+  function pedirExclusaoDisciplina(matriz: DetalheMatriz, disciplina: DisciplinaMatriz) {
+    if (emEscrita.current || bloquearEscrita) return;
+    if (disciplina.motivo_exclusao) notificar(disciplina.motivo_exclusao, 'advertencia');
+    else abrirDialogo({ tipo: 'remover-item', matriz, disciplina });
+  }
+
   function sairDoFormulario(formulario: FormularioEmEdicao) {
     if (formulario === 'disciplina') fecharDialogo();
     else consultar();
@@ -289,7 +302,7 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
         matrizes={tela.matrizes} desabilitado={desabilitado} aoAbrir={consultar}
         bloquearAbertura={ocupado || bloqueado}
         aoPedirVigencia={pedirVigencia}
-        aoPedirExclusao={matriz => abrirDialogo({ tipo: 'exclusao', matriz })} />}
+        aoPedirExclusao={pedirExclusaoMatriz} />}
 
       {tela.tipo === 'ofertas' && <PainelFuncionalidadePendente />}
 
@@ -317,7 +330,7 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
         <ListaDisciplinas key={matriz.id_matriz} matriz={matriz} desabilitado={desabilitado}
           aoAdicionar={() => abrirDialogo({ tipo: 'disciplina', matriz })}
           aoEditar={disciplina => abrirDialogo({ tipo: 'disciplina', matriz, disciplina })}
-          aoExcluir={disciplina => abrirDialogo({ tipo: 'remover-item', matriz, disciplina })} />
+          aoExcluir={disciplina => pedirExclusaoDisciplina(matriz, disciplina)} />
       </>}
 
       {dialogo?.tipo === 'disciplina' && <DialogoTrilha

@@ -314,6 +314,32 @@ As histórias US-10, US-05, US-11, US-12 e US-13 serão retomadas após a revis�
 - A animação de cinco círculos foi compartilhada entre o carregamento sobreposto e os indicadores locais. A sobreposição usa os estados existentes de sessão, Gestão e progresso; revalidações comuns preservam o conteúdo, sem alterar os caches, sem novos GETs e sem atrasos artificiais. Planejar permanece indisponível.
 - Validação na cópia isolada do ZIP: TypeScript passou; 73 testes passaram em Node 22 com flags experimentais equivalentes; CSS e sintaxe do roteiro de navegador conferidos. O build Vite foi bloqueado pela ausência do binário Rollup Linux (dependências do ZIP para Windows); o roteiro de navegador atualizado e a aceitação visual precisam ser executados localmente após o build. Nenhum acesso ao Supabase ou aos arquivos de credenciais. PostgreSQL isolado permanece pendente.
 
+## Etapa 5 — Parte 3 · Disciplinas, Fluxograma e Perfil (aguarda aceite)
+
+- Parte 2 e Revisão 1 aprovadas pelo responsável: commit `b51e5e5`, árvore limpa na branch `revisao/ajustes`, 73 testes, TypeScript, build e roteiro Edge aprovados no Windows. PostgreSQL isolado permanece pendente.
+- Formulário de disciplina compactado; nome e ementa podem ser preenchidos antes do código. A decisão de reaproveitamento continua explícita, preservando os valores locais até confirmar e mantendo as guardas do catálogo e os campos protegidos. Pré-requisitos e cópia seletiva recuperam a composição visual do protótipo; pendências de semestre continuam bloqueando salvamento e podem ser removidas individualmente.
+- Impedimentos de exclusão já confirmados nos dados da API são exibidos como advertências temporárias por seis segundos, sem abrir confirmação nem enviar escrita. Arquivamento permitido, conflitos e recuperação obrigatória preservados.
+- Fluxograma: refinamento da densidade de cartões e colunas, seleção, barra de foco, controles, optativas e diálogo de situação com base no protótipo. Mantidas as relações, zoom, tela cheia, situações, elegibilidade, optativas e bloqueios. Nenhuma história pendente reativada.
+- Perfil: mantidas as dimensões do crachá da referência (430 px, capa 88 px e avatar 68 px); papel no cabeçalho e nome nos dados; resumo expansível com indicador circular e valores confirmados. Diálogo de troca apresenta matriz atual e aviso curto; lista rola dentro do formulário, sem alterar as opções elegíveis.
+- Validação na cópia do ZIP: TypeScript e 73 testes frontend passaram no Node 22 com flags experimentais equivalentes; roteiro de navegador atualizado para os comportamentos intencionais. Build Vite bloqueado pela ausência de Rollup Linux nas dependências Windows; build e roteiro Edge precisam ser executados no computador do responsável. Não houve acesso a banco, credenciais ou backend. Sem alterações de contrato, cache ou sessão.
+
+## Etapa 5 — Parte 3, revisão 1 (aguarda aceite)
+
+- A aplicação do patch inicial da Parte 3, TypeScript, 73 testes, build e roteiro Edge com API simulada foram confirmados pelo responsável no Windows; o aceite visual motivou esta revisão incremental.
+- Formulário de disciplina: ordem código, nome, tipo; segunda linha com semestre, créditos, carga horária e créditos mínimos concluídos; ementa abaixo. Grade responsiva sem alteração das validações. Painel de pré-requisitos preservado, com cartões mais compactos e etiqueta de optativa conforme referência.
+- Cópia: instrução simplificada, ação única de selecionar/desmarcar todas e revisão expansível com contagem e somente disciplinas incluídas, identificando requisitos automáticos. Preservados os IDs curriculares e as regras de cópia.
+- Fluxograma: recuperadas dimensões de referência (coluna 174 px, cartões com mínimo 166 px e intervalo de 24 px), zoom, foco, animação de hover, seleção da optativa pelo cartão e indicador dos créditos mínimos. Mantidos dados confirmados pela API, guardas, modo de tela cheia, detalhes acessíveis e ausência de prioridades sugeridas. Cartões podem crescer para nomes longos; não se afirma equivalência visual pixel a pixel sem navegador.
+- Perfil: detalhes de obrigatórias e optativas em frações, apresentados lateralmente no hover; em telas estreitas, abaixo do painel. Abertura por teclado e toque; indicador circular, créditos e horas preservados. Sem contagem de optativas escolhidas nessa informação flutuante.
+- Validação local: TypeScript, 73 testes frontend (Node 22 com flags experimentais equivalentes), sintaxe das nove folhas CSS e do roteiro de navegador passaram. Build Vite bloqueado pelo binário Rollup Linux ausente nas dependências Windows do ZIP. Roteiro de navegador ampliado, ainda pendente de execução. Sem alteração de backend, credenciais, contratos, cache ou sessão; PostgreSQL isolado permanece pendente.
+
+## Etapa 5 — Parte 3, revisão 2 (aguarda aceite)
+
+- Aplicação da revisão 1, TypeScript, 73 testes, build e roteiro Edge com API simulada aprovados no Windows. Novos ajustes visuais solicitados exclusivamente no Fluxograma.
+- Removida a identificação da matriz sob o título; barra de foco verde-clara, código conforme a situação, modos segmentados e instrução de segundo acionamento como na referência. Controles de zoom e tela cheia com dimensões e cores da referência, preservadas as APIs de tela cheia e zoom.
+- Diálogo de disciplina com identidade, divisores, opções de situação, pendências e ementa segundo o protótipo; oferta publicada mantém campos bloqueados e aviso visível. Mantido botão Fechar detalhes, sem X, e recuperação de erros, carga horária real (inclusive zero) e permissões da API.
+- Cartões de escolha de optativas compactados (mínimo 150 px de altura, grade com mínimo 195 px por coluna); coluna de optativas escolhidas reduzida para 174 px, mantendo altura dos cartões do mapa. Contador mostra escolhidas e necessárias, com barra de seleção conforme o protótipo, não de conclusão acadêmica. Os cálculos do progresso no Perfil não foram alterados.
+- TypeScript, 73 testes frontend no Node 22 com flags experimentais equivalentes, nove CSS e sintaxe do roteiro passaram na cópia isolada. Build novamente bloqueado pelo Rollup Linux ausente no ZIP Windows; roteiro atualizado para os novos controles e contador, ainda não executado. Sem alteração de backend, regras acadêmicas, cache ou contratos; sem acesso ao banco ou credenciais. Validação visual e PostgreSQL isolado permanecem pendentes.
+
 ## Ferramentas de desenvolvimento
 
 ChatGPT: planejamento, requisitos, arquitetura e revisão.
