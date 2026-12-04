@@ -1,3 +1,5 @@
+import { CarregamentoSobreposto } from '../../../componentes/CarregamentoSobreposto';
+import { CirculosCarregamento } from '../../../componentes/CirculosCarregamento';
 import {
   Botao,
 } from '../../../componentes/Botao';
@@ -37,6 +39,7 @@ export function TelaPerfil({
   return (
     <section
       className="tela-perfil"
+      data-escrevendo={progresso.escrevendo || undefined}
       aria-labelledby="titulo-perfil"
     >
 
@@ -105,7 +108,7 @@ export function TelaPerfil({
               erroCurso
                 ? <span role="alert">Não foi possível carregar o curso.</span>
                 : <span className="perfil-carregamento" role="status">
-                    <span className="indicador-carregamento" aria-hidden="true" />
+                    <CirculosCarregamento localizado />
                     Carregando curso…
                   </span>
             )}
@@ -158,6 +161,7 @@ export function TelaPerfil({
 
       </article>
 
+      {(progresso.escrevendo || (progresso.consultando && (!progresso.visao || progresso.requerConsulta))) && <CarregamentoSobreposto mensagem={progresso.escrevendo ? 'Salvando progresso…' : 'Carregando progresso…'} />}
     </section>
   );
 }

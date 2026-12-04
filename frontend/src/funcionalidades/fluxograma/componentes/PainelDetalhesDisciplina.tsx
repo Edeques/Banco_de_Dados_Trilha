@@ -47,7 +47,7 @@ export function PainelDetalhesDisciplina({ disciplina, disciplinasPorId, estado,
           <p className="fluxo-aviso" role="note">A situação registrada foi preservada. Há requisitos curriculares pendentes.</p>
         )}
         <FeedbackProgresso mensagem={estado.erroConsulta || estado.erroEscrita}
-          recuperar={!!estado.erroConsulta || estado.requerConsulta || !!bloqueado} consultando={estado.consultando} />
+          recuperar={!!estado.erroConsulta || estado.requerConsulta || !!bloqueado} consultando={estado.consultando} atualizando={estado.atualizando} />
 
         <div className="fluxo-detalhes__requisitos" data-atendidos={disciplina.requisitos_atendidos}>
           <strong>Pré-requisitos</strong>

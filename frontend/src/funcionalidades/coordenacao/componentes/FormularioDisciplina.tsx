@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { CirculosCarregamento } from '../../../componentes/CirculosCarregamento';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Botao } from '../../../componentes/Botao';
 import { CampoFlutuante } from '../../../componentes/CampoFlutuante';
 import { SeletorOpcoes } from '../../../componentes/SeletorOpcoes';
@@ -7,7 +8,10 @@ import {
   consultarCodigo, mensagemMatrizes,
   type DadosDisciplina, type DisciplinaMatriz,
 } from '../repositorioMatrizes';
-import { avaliarCodigo, rotuloTipoDisciplina, type ConsultaDisciplina } from '../regrasFormularios';
+import {
+  avaliarCodigo, mesmosRequisitos, numerosDeFormularioIguais, rotuloTipoDisciplina,
+  type ConsultaDisciplina, type EstadoEdicao,
+} from '../regrasFormularios';
 import { INTEIRO_MAXIMO, useValidacaoFormulario } from './useValidacaoFormulario';
 
 const tipos = [
@@ -19,11 +23,13 @@ interface Propriedades {
   disciplina?: DisciplinaMatriz;
   disciplinas: DisciplinaMatriz[];
   ocupado: boolean;
+  ref?: Ref<EstadoEdicao>;
   aoCancelar: () => void;
   aoSalvar: (dados: DadosDisciplina) => void;
 }
 
-export function FormularioDisciplina({ disciplina, disciplinas, ocupado, aoCancelar, aoSalvar }: Propriedades) {
+export function FormularioDisciplina({ disciplina, disciplinas, ocupado, ref, aoCancelar, aoSalvar }: Propriedades) {
+  const formulario = useRef<HTMLFormElement>(null);
   const validacao = useValidacaoFormulario();
   const [codigo, definirCodigo] = useState(disciplina?.codigo ?? '');
   const [nome, definirNome] = useState(disciplina?.nome ?? '');
@@ -40,6 +46,27 @@ export function FormularioDisciplina({ disciplina, disciplinas, ocupado, aoCance
   const reaproveitada = resultado?.tipo === 'confirmada' ? resultado.disciplina : undefined;
   const geraisBloqueados = !!reaproveitada || !!disciplina?.campos_gerais_bloqueados;
   const geraisPendentes = !disciplina && resultado?.tipo !== 'nova' && !reaproveitada;
+
+  useImperativeHandle(ref, () => ({
+    temAlteracoes() {
+      const elementos = formulario.current?.elements;
+      const numeros = [
+        ['disc-semestre', disciplina?.semestre ?? 1],
+        ['disc-creditos', disciplina?.creditos],
+        ['disc-horas', disciplina?.horas],
+        ['disc-min-creditos', disciplina?.min_creditos ?? 0],
+      ] as const;
+      return (!disciplina && codigoNormalizado !== '')
+        || (!geraisBloqueados && (nome.trim() !== (disciplina?.nome ?? '').trim() || ementa !== (disciplina?.ementa ?? '')))
+        || tipo !== (disciplina?.tipo === 'OPTATIVA' ? 2 : 1)
+        || !mesmosRequisitos(requisitos, disciplina?.pre_requisitos ?? [])
+        || numeros.some(([id, inicial]) => {
+          const campo = elementos?.namedItem(id);
+          return campo instanceof HTMLInputElement
+            && (campo.validity.badInput || !numerosDeFormularioIguais(campo.value, String(inicial ?? '')));
+        });
+    },
+  }));
 
   useEffect(() => {
     if (!consultar) return;
@@ -84,7 +111,7 @@ export function FormularioDisciplina({ disciplina, disciplinas, ocupado, aoCance
   }
 
   return (
-    <form className="coord-form coord-form-disciplina" noValidate onInput={validacao.limpar} onSubmit={evento => {
+    <form ref={formulario} className="coord-form coord-form-disciplina" noValidate onInput={validacao.limpar} onSubmit={evento => {
       evento.preventDefault();
       if (ocupado || !validacao.validar(evento.currentTarget) || aguardarCodigo || invalidos.length > 0) return;
       const campos = new FormData(evento.currentTarget);
@@ -113,7 +140,7 @@ export function FormularioDisciplina({ disciplina, disciplinas, ocupado, aoCance
           {...validacao.atributos('disc-nome')}
           value={reaproveitada?.nome ?? nome} readOnly={geraisBloqueados || geraisPendentes}
           onChange={evento => definirNome(evento.target.value)} />
-        {resultado?.tipo === 'consultando' && <small className="coord-largura" role="status">Consultando o catálogo…</small>}
+        {resultado?.tipo === 'consultando' && <small className="coord-largura" role="status"><CirculosCarregamento localizado /> Consultando o catálogo…</small>}
         {resultado?.tipo === 'confirmar' && <section className="coord-largura coord-reaproveitar"
           aria-labelledby="coord-reaproveitar" aria-describedby="coord-disc-encontrada">
           <h3 id="coord-reaproveitar">Reaproveitar disciplina?</h3>
@@ -209,7 +236,7 @@ export function FormularioDisciplina({ disciplina, disciplinas, ocupado, aoCance
       <div className="coord-acoes">
         <Botao variante="secundario" disabled={ocupado} onClick={aoCancelar}>Cancelar</Botao>
         <Botao type="submit" disabled={ocupado || aguardarCodigo || invalidos.length > 0}>
-          {ocupado ? 'Salvando…' : 'Salvar disciplina'}
+          Salvar disciplina
         </Botao>
       </div>
     </form>

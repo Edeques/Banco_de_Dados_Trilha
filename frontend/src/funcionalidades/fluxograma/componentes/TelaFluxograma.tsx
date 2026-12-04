@@ -1,3 +1,5 @@
+import { CarregamentoSobreposto } from '../../../componentes/CarregamentoSobreposto';
+import { CirculosCarregamento } from '../../../componentes/CirculosCarregamento';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Botao } from '../../../componentes/Botao';
 import type { DisciplinaFluxo } from '../../progresso/modelo/tipos';
@@ -183,11 +185,11 @@ export function TelaFluxograma() {
 
   const recuperar = !!estado.erroConsulta || estado.requerConsulta;
   return (
-    <section className="fluxograma-aluno" aria-labelledby="titulo-fluxograma">
+    <section className="fluxograma-aluno" data-escrevendo={estado.escrevendo || undefined} aria-labelledby="titulo-fluxograma">
       <header className="fluxograma-aluno__titulo">
         <h1 className="titulo-pagina" id="titulo-fluxograma">Fluxograma curricular</h1>
         {visao && <p>{visao.matriz.titulo}{visao.matriz.status === 'ARQUIVADA' && ' · Arquivada'}</p>}
-        {estado.atualizando && !detalhes && <small role="status">Atualizando progresso…</small>}
+        {estado.atualizando && !detalhes && <small role="status"><CirculosCarregamento localizado /> Atualizando progresso…</small>}
       </header>
       {!visao ? (
         estado.erroConsulta ? <FeedbackProgresso mensagem={estado.erroConsulta} recuperar consultando={estado.consultando} />
@@ -296,6 +298,7 @@ export function TelaFluxograma() {
             }} />
         </>
       )}
+      {(estado.escrevendo || (estado.consultando && (!visao || estado.requerConsulta))) && <CarregamentoSobreposto mensagem={estado.escrevendo ? 'Salvando progresso…' : 'Carregando progresso…'} />}
     </section>
   );
 }

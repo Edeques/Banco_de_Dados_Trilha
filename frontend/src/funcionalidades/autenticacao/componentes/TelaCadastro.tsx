@@ -66,9 +66,6 @@ export function TelaCadastro({
   const [matrizId, definirMatrizId] =
     useState<number | null>(null);
 
-  const [tentativaCursos, definirTentativaCursos] =
-    useState(0);
-
   const [tentativaMatrizes, definirTentativaMatrizes] =
     useState(0);
 
@@ -112,7 +109,7 @@ export function TelaCadastro({
 
     return () => controlador.abort();
 
-  }, [tentativaCursos]);
+  }, []);
 
 
   // Consultar as matrizes do curso selecionado
@@ -177,26 +174,6 @@ export function TelaCadastro({
     });
 
     definirFeedback('');
-  }
-
-
-  function tentarCursosNovamente() {
-
-    definirCursoId(null);
-
-    definirMatrizId(null);
-
-    definirCursos({
-      situacao: 'carregando',
-      dados: [],
-    });
-
-    definirMatrizes({
-      situacao: 'carregando',
-      dados: [],
-    });
-
-    definirTentativaCursos(atual => atual + 1);
   }
 
 
@@ -430,16 +407,14 @@ export function TelaCadastro({
         aoSelecionar={selecionarCurso}
         placeholder={textoCursos}
         carregando={consultandoCursos}
-        acao={cursos.situacao === 'erro' && (
-          <button type="button" className="acao-texto-acesso" onClick={tentarCursosNovamente}>
-            Recarregar cursos
-          </button>
-        )}
         desabilitado={
           cursos.situacao !== 'sucesso' ||
           cursos.dados.length === 0
         }
       />
+
+      {cursos.situacao === 'erro' && <AvisoAcesso
+        mensagem="Não foi possível carregar os cursos. Verifique sua conexão e atualize a página." />}
 
       <SeletorOpcoes
         id="cadastro-matriz"

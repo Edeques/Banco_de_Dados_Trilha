@@ -11,7 +11,7 @@ import {
 
 import { BotaoAcesso } from './BotaoAcesso';
 import { AvisoAcesso } from './AvisoAcesso';
-import { NotificacaoSucessoAcesso } from './NotificacaoSucessoAcesso';
+import { NotificacaoTemporaria } from '../../../componentes/NotificacaoTemporaria';
 import { CarregamentoSobreposto } from '../../../componentes/CarregamentoSobreposto';
 
 import { TelaCadastro } from './TelaCadastro';
@@ -326,7 +326,7 @@ export function TelaAcesso({
       </section>
 
       {sucesso && aba === 'entrar' && (
-        <NotificacaoSucessoAcesso mensagem="Conta criada com sucesso. Entre para continuar." />
+        <NotificacaoTemporaria mensagem="Conta criada com sucesso. Entre para continuar." />
       )}
       {ocupado && <CarregamentoSobreposto mensagem="Entrando no Trilha…" />}
 

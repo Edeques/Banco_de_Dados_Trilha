@@ -294,6 +294,26 @@ As histórias US-10, US-05, US-11, US-12 e US-13 serão retomadas após a revis�
 - O roteiro Edge headless com API simulada passou em 1366×768, 1920×1080, 390×844 e 320×568, com rolagem também verificada em 320×420. Cobriu falhas locais e da API, respostas pendentes controladas, prevenção de duplicidade, teclado, movimento reduzido, confirmação de cadastro, foco, rótulos, exibição da senha e navegação por papel. O estilo de autofill foi verificado com a pseudoclasse forçada no DevTools e pelos atributos `autocomplete`. A sugestão de um gerenciador de senhas real segue para validação manual.
 - A Parte 2 da revisão visual aguarda o aceite do responsável. Os testes em PostgreSQL isolado seguem pendentes.
 
+### Etapa 5 — Parte 2 · Recuperação de falhas e Gestão de matrizes
+
+- O responsável aprovou a Parte 1 no commit `f5c37fc`. A Parte 2 parte desse commit na branch `revisao/ajustes`.
+- O cadastro passou a mostrar um aviso persistente junto ao seletor quando a consulta de cursos falha, orientando a atualizar a página. A lista vazia tem estado próprio. O cancelamento e o cache de cursos continuam ativos, assim como a recuperação da consulta de matrizes.
+- A Gestão usa os grupos Vigentes, Rascunhos e Arquivadas, com contagens e ordenação por ano decrescente e título. Os cartões são brancos, com etiqueta de situação e ações independentes. O calendário, a lixeira, os botões institucionais e as linhas compactas de disciplina seguem a composição final do protótipo. A criação e a edição usam os mesmos campos em proporção aproximada de 3:1:1 em desktop e reorganizam a grade em telas estreitas. Dados permanentemente bloqueados usam rótulo e valor.
+- A criação exibe `CarregamentoSobreposto` durante a escrita validada e retorna à lista após confirmação. A lista reaproveita o resumo publicado pelo repositório e revalida o conjunto com as guardas existentes. Erros confirmados e respostas incertas mantêm o usuário no formulário até ação explícita. O resultado incerto exige consulta de recuperação.
+- `NotificacaoTemporaria` compartilha a confirmação aprovada no cadastro com a Coordenação. Sucessos duram quatro segundos. Impedimentos confirmados de vigência mostram a advertência do servidor por seis segundos. Cada ocorrência reinicia o temporizador, e o X permite fechamento antecipado.
+- A proteção de alterações não salvas compara campos, origem e seleções contra os valores confirmados e trata pré-requisitos como conjuntos. Voltar, Cancelar, X e Escape preservam o formulário até a decisão. A revalidação mantém valores em edição, e o salvamento confirmado atualiza a referência. Escape fecha primeiro um seletor aberto.
+- `npm.cmd run verificar`, `npm.cmd run testar` e `npm.cmd run build` passaram. A suíte passou com 73 testes, incluindo os 70 anteriores. O build passou com 83 módulos após execução autorizada fora do sandbox, que retornou `spawn EPERM` na primeira tentativa.
+- O Edge headless com API simulada passou as regressões de acesso e Gestão, incluindo revalidação, cópia, vigência, exclusão, arquivamento, reaproveitamento de disciplina, diálogos, notificações e recuperação. As capturas da Gestão em 1366×768, 1920×1080, 390×844 e 320×568 confirmaram a reorganização dos campos sem transbordamento horizontal.
+- Os testes em PostgreSQL isolado seguem pendentes. A Parte 3 aguarda o aceite do responsável.
+
+## Etapa 5 — Parte 2, revisão 1 (aguarda aceite)
+
+- Retirado o X do diálogo compartilhado; Cancelar/Fechar e Escape continuam disponíveis segundo as guardas existentes. O X das notificações temporárias foi mantido.
+- Corrigida a cor do texto no hover das confirmações destrutivas. Lista de disciplinas simplificada e ações de edição/exclusão representadas por ícones acessíveis. Seletor de origem com nome, situação e contagem em regiões distintas, conforme a referência visual.
+- Restaurados os campos somente para consulta, com readOnly, sem reverter a compactação, a detecção de alterações pendentes ou a composição das escritas.
+- A animação de cinco círculos foi compartilhada entre o carregamento sobreposto e os indicadores locais. A sobreposição usa os estados existentes de sessão, Gestão e progresso; revalidações comuns preservam o conteúdo, sem alterar os caches, sem novos GETs e sem atrasos artificiais. Planejar permanece indisponível.
+- Validação na cópia isolada do ZIP: TypeScript passou; 73 testes passaram em Node 22 com flags experimentais equivalentes; CSS e sintaxe do roteiro de navegador conferidos. O build Vite foi bloqueado pela ausência do binário Rollup Linux (dependências do ZIP para Windows); o roteiro de navegador atualizado e a aceitação visual precisam ser executados localmente após o build. Nenhum acesso ao Supabase ou aos arquivos de credenciais. PostgreSQL isolado permanece pendente.
+
 ## Ferramentas de desenvolvimento
 
 ChatGPT: planejamento, requisitos, arquitetura e revisão.

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { CirculosCarregamento } from './CirculosCarregamento';
 
 export function CarregamentoSobreposto({ mensagem }: { mensagem: string }) {
   const referencia = useRef<HTMLDialogElement>(null);
@@ -13,9 +14,7 @@ export function CarregamentoSobreposto({ mensagem }: { mensagem: string }) {
     <dialog ref={referencia} className="carregamento-sobreposto" aria-label={mensagem}
       onCancel={evento => evento.preventDefault()}>
       <span className="somente-leitor" role="status">{mensagem}</span>
-      <div className="carregamento-sobreposto__circulos" aria-hidden="true">
-        <span /><span /><span /><span /><span />
-      </div>
+      <CirculosCarregamento />
     </dialog>
   );
 }

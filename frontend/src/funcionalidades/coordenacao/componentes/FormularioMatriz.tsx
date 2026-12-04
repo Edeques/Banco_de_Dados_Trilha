@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { CirculosCarregamento } from '../../../componentes/CirculosCarregamento';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { Botao } from '../../../componentes/Botao';
 import { CampoFlutuante } from '../../../componentes/CampoFlutuante';
 import { SeletorOpcoes } from '../../../componentes/SeletorOpcoes';
@@ -9,7 +10,7 @@ import {
   type DadosCriacaoMatriz, type DadosMatriz, type MatrizModelo, type ResumoMatriz,
 } from '../repositorioMatrizes';
 import { situacoesMatriz } from '../../curriculo/situacoesMatriz';
-import { completarPreRequisitos, rotuloTipoDisciplina } from '../regrasFormularios';
+import { completarPreRequisitos, numerosDeFormularioIguais, rotuloTipoDisciplina, type EstadoEdicao } from '../regrasFormularios';
 import { INTEIRO_MAXIMO, useValidacaoFormulario } from './useValidacaoFormulario';
 
 interface Propriedades {
@@ -17,15 +18,28 @@ interface Propriedades {
   modelos?: { idCurso: number; matrizes: ResumoMatriz[] };
   ocupado: boolean;
   bloqueado: boolean;
+  somenteConsulta?: boolean;
+  ref?: Ref<EstadoEdicao>;
   aoSalvar: (dados: DadosCriacaoMatriz) => void;
 }
 
 type Origem = { id: number };
 type ConsultaModelo = { origem: Origem } & ({ matriz: MatrizModelo } | { erro: string });
 
-export function FormularioMatriz({ matriz, modelos, ocupado, bloqueado, aoSalvar }: Propriedades) {
+const mensagensNumericas = {
+  'matriz-ano': 'Ano deve ser um número inteiro',
+  'matriz-meta': 'Meta de optativas deve ser um número inteiro',
+};
+
+function camposIniciais(matriz?: DadosMatriz) {
+  return { titulo: matriz?.titulo ?? '', ano: String(matriz?.ano ?? ''), meta: String(matriz?.qtd_optativas_necessarias ?? 0) };
+}
+
+export function FormularioMatriz({ matriz, modelos, ocupado, bloqueado, somenteConsulta, ref, aoSalvar }: Propriedades) {
   const formulario = useRef<HTMLFormElement>(null);
-  const validacao = useValidacaoFormulario();
+  const validacao = useValidacaoFormulario(mensagensNumericas);
+  const [confirmados, definirConfirmados] = useState(() => camposIniciais(matriz));
+  const [campos, definirCampos] = useState(confirmados);
   const [origem, definirOrigem] = useState<Origem>();
   const [consulta, definirConsulta] = useState<ConsultaModelo>();
   const [escolhidas, definirEscolhidas] = useState<ReadonlySet<number>>(() => new Set());
@@ -43,10 +57,27 @@ export function FormularioMatriz({ matriz, modelos, ocupado, bloqueado, aoSalvar
   const carregandoModelo = !!origem && !resultado;
   const modeloImpedido = !!origem && (!incluidas || !!erroModelo);
   const desabilitado = ocupado || bloqueado;
+  const criando = !matriz && ocupado;
+  const camposAlterados = campos.titulo.trim() !== confirmados.titulo.trim()
+    || !numerosDeFormularioIguais(campos.ano, confirmados.ano)
+    || !numerosDeFormularioIguais(campos.meta, confirmados.meta);
 
+  function temNumeroInvalido() {
+    return Array.from(formulario.current?.querySelectorAll<HTMLInputElement>('input[type=number]') ?? [])
+      .some(campo => campo.validity.badInput);
+  }
+
+  useImperativeHandle(ref, () => ({
+    temAlteracoes: () => camposAlterados || temNumeroInvalido() || !!origem || escolhidas.size > 0,
+  }));
+
+  // Uma nova leitura atualiza a referência sem apagar o rascunho em edição.
   useEffect(() => {
-    formulario.current?.reset();
-  }, [matriz?.titulo, matriz?.ano, matriz?.qtd_optativas_necessarias]);
+    const novos = camposIniciais(matriz);
+    if (novos.titulo === confirmados.titulo && novos.ano === confirmados.ano && novos.meta === confirmados.meta) return;
+    definirConfirmados(novos);
+    if (!camposAlterados && !temNumeroInvalido()) definirCampos(novos);
+  }, [matriz, confirmados, camposAlterados]);
 
   useEffect(() => {
     if (!origem || idCurso === undefined) return;
@@ -78,8 +109,17 @@ export function FormularioMatriz({ matriz, modelos, ocupado, bloqueado, aoSalvar
     });
   }
 
+  if (somenteConsulta && matriz) {
+    return <div className="coord-campos coord-campos-matriz">
+      <CampoFlutuante id="matriz-titulo" rotulo="Nome" value={matriz.titulo} readOnly />
+      <CampoFlutuante id="matriz-ano" rotulo="Ano" type="number" value={matriz.ano} readOnly />
+      <CampoFlutuante id="matriz-meta" rotulo="Meta de optativas" type="number" value={matriz.qtd_optativas_necessarias} readOnly />
+    </div>;
+  }
+
   return (
-    <form ref={formulario} className="coord-form" noValidate onInput={validacao.limpar} onSubmit={evento => {
+    <form ref={formulario} className="coord-form coord-form-matriz" data-criando={criando || undefined}
+      inert={criando} aria-busy={ocupado} noValidate onInput={validacao.limpar} onSubmit={evento => {
       evento.preventDefault();
       if (desabilitado || modeloImpedido || !validacao.validar(evento.currentTarget)) return;
       const campos = new FormData(evento.currentTarget);
@@ -94,34 +134,37 @@ export function FormularioMatriz({ matriz, modelos, ocupado, bloqueado, aoSalvar
         }),
       });
     }}>
-      <fieldset className="coord-campos" disabled={ocupado}>
-        <legend className="coord-form-legenda">Dados gerais</legend>
-        <CampoFlutuante id="matriz-titulo" name="titulo" rotulo="Nome" className="coord-largura"
+      <fieldset className="coord-campos coord-campos-matriz" disabled={ocupado && !criando}>
+        <legend className="somente-leitor">Dados gerais</legend>
+        <CampoFlutuante id="matriz-titulo" name="titulo" rotulo="Nome"
           {...validacao.atributos('matriz-titulo')} required
-          maxLength={255} defaultValue={matriz?.titulo} readOnly={bloqueado} />
+          maxLength={255} value={campos.titulo} readOnly={bloqueado}
+          onChange={evento => definirCampos({ ...campos, titulo: evento.target.value })} />
         <CampoFlutuante id="matriz-ano" name="ano" rotulo="Ano" type="number" required
           {...validacao.atributos('matriz-ano')}
-          min={1} max={INTEIRO_MAXIMO} defaultValue={matriz?.ano} readOnly={bloqueado} />
+          min={1} max={INTEIRO_MAXIMO} value={campos.ano} readOnly={bloqueado}
+          onChange={evento => definirCampos({ ...campos, ano: evento.target.value })} />
         <CampoFlutuante id="matriz-meta" name="meta" rotulo="Meta de optativas" type="number" required
           {...validacao.atributos('matriz-meta')}
-          min={0} max={INTEIRO_MAXIMO} defaultValue={matriz?.qtd_optativas_necessarias ?? 0}
-          readOnly={bloqueado} />
+          min={0} max={INTEIRO_MAXIMO} value={campos.meta} readOnly={bloqueado}
+          onChange={evento => definirCampos({ ...campos, meta: evento.target.value })} />
       </fieldset>
       {modelos && <section className="coord-modelo" aria-labelledby="coord-modelo-titulo">
         <h3 id="coord-modelo-titulo">Usar uma matriz como modelo <small>Opcional</small></h3>
         {modelos.matrizes.length > 0 ? <SeletorOpcoes
-          id="coord-matriz-origem" rotulo="Matriz de origem" valor={origem?.id ?? 0}
-          placeholder="Começar do zero" aoSelecionar={selecionarOrigem} desabilitado={desabilitado}
+          id="coord-matriz-origem" variante="modelo" rotulo="Matriz de origem" valor={origem?.id ?? 0}
+          placeholder="Começar do zero" aoSelecionar={selecionarOrigem} desabilitado={bloqueado}
           opcoes={[
             { id: 0, nome: 'Começar do zero', detalhe: 'Rascunho vazio' },
             ...modelos.matrizes.map(item => ({
               id: item.id_matriz,
               nome: item.titulo,
-              detalhe: `${item.ano} · ${situacoesMatriz[item.status].nome} · ${item.qtd_disciplinas} ${item.qtd_disciplinas === 1 ? 'disciplina' : 'disciplinas'}`,
+              situacao: { codigo: item.status, nome: situacoesMatriz[item.status].nome },
+              detalhe: `${item.qtd_disciplinas} ${item.qtd_disciplinas === 1 ? 'disciplina' : 'disciplinas'}`,
             })),
           ]}
         /> : <p>Nenhuma matriz disponível como modelo.</p>}
-        {carregandoModelo && <p className="coord-vazio" role="status">Carregando disciplinas…</p>}
+        {carregandoModelo && <p className="coord-vazio" role="status"><CirculosCarregamento localizado /> Carregando disciplinas…</p>}
         {erroModelo && origem && <>
           <AvisoAcesso mensagem={erroModelo} />
           <Botao variante="secundario" disabled={desabilitado} onClick={() => selecionarOrigem(origem.id)}>
@@ -131,7 +174,7 @@ export function FormularioMatriz({ matriz, modelos, ocupado, bloqueado, aoSalvar
         {modelo && incluidas && !erroModelo && (modelo.disciplinas.length === 0
           ? <p role="status">A matriz de origem não possui disciplinas cadastradas.</p>
           : <>
-            <fieldset className="coord-modelo-disciplinas" disabled={desabilitado}>
+            <fieldset className="coord-modelo-disciplinas" disabled={bloqueado}>
               <legend>Disciplinas a copiar</legend>
               <p>Os pré-requisitos necessários serão incluídos automaticamente. Você também pode marcá-los para manter a escolha.</p>
               <div className="coord-modelo-acoes">
@@ -177,7 +220,7 @@ export function FormularioMatriz({ matriz, modelos, ocupado, bloqueado, aoSalvar
       <AvisoAcesso id="coord-erro-campo" mensagem={validacao.erro} />
       {!bloqueado && <div className="coord-acoes">
         <Botao type="submit" disabled={ocupado || modeloImpedido}>
-          {ocupado ? 'Salvando…' : matriz ? 'Salvar alterações' : 'Criar matriz'}
+          {matriz ? 'Salvar alterações' : 'Criar matriz'}
         </Botao>
       </div>}
     </form>

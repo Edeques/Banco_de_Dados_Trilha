@@ -1,3 +1,4 @@
+import { CirculosCarregamento } from '../../../componentes/CirculosCarregamento';
 import { Botao } from '../../../componentes/Botao';
 import { AvisoAcesso } from '../../autenticacao/componentes/AvisoAcesso';
 
@@ -20,7 +21,7 @@ export function EstadoConsultaMatrizes({ carregando, atualizando, erro, recupera
       </div>}
       {carregando && <p className="coord-vazio" role="status">Carregando…</p>}
       {atualizando && <p className="coord-atualizando" role="status">
-        <span className="indicador-carregamento" aria-hidden="true" /> Atualizando matrizes…
+        <CirculosCarregamento localizado /> Atualizando matrizes…
       </p>}
     </>
   );

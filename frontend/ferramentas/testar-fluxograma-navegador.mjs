@@ -30,12 +30,28 @@ const modelos = matrizes.map(matriz => ({
   vinculos: { alunos: false, planejamentos: false, progresso: false, ofertas: false },
   acoes: { editar: null, tornar_vigente: null, excluir: null, arquivar: null },
 }));
+const acoesLivres = { ...modelos[2].acoes };
+const motivoAcademico = 'A matriz possui vínculos acadêmicos ou de oferta e precisa ser preservada.';
+const motivoOferta = 'Há uma oferta publicada neste curso.';
+modelos[2].acoes.tornar_vigente = 'Cadastre as disciplinas obrigatórias.';
+modelos.push(
+  { ...modelos[2], id_matriz: 13, titulo: 'Alfa 2028', acoes: acoesLivres },
+  { ...modelos[0], id_matriz: 14, titulo: 'Matriz com alunos', status: 'VIGENTE',
+    vinculos: { ...modelos[0].vinculos, alunos: true }, acoes: { ...acoesLivres, excluir: motivoAcademico } },
+  { ...modelos[0], id_matriz: 15, titulo: 'Matriz em oferta', status: 'VIGENTE',
+    acoes: { ...acoesLivres, editar: motivoOferta, excluir: motivoOferta, arquivar: motivoOferta } },
+  { ...modelos[2], id_matriz: 16, titulo: 'Zeta 2028', acoes: acoesLivres },
+);
 const leiturasModelo = [];
 const criacoes = [];
 const requisicoesAluno = [];
 const enviosAcesso = { login: 0, cadastro: 0, refresh: 0 };
 let respostaAcessoPendente;
 let matrizesAcessoPendentes;
+let falharCursos = false;
+let criacaoPendente;
+let recusarEdicao = false;
+const operacoesMatrizes = [];
 const leiturasGestao = [];
 const atrasoGestaoMs = 300;
 let falharLista = false;
@@ -45,6 +61,9 @@ let detalheEditavel;
 const requisicoesEdicao = [];
 const rotaMatrizEditavel = '/api/v1/matrizes/gestao/11/';
 const rotaDisciplinaEditavel = `${rotaMatrizEditavel}disciplinas/111/`;
+const rotaDisciplinasEditavel = `${rotaMatrizEditavel}disciplinas/`;
+const rotaDisciplinaReaproveitada = `${rotaDisciplinasEditavel}112/`;
+const disciplinaCatalogo = { id_disciplina: 91, codigo: 'CAT02', nome: 'Disciplina reaproveitada', ementa: 'Ementa do catálogo.' };
 
 function detalheModelo(matriz) {
   const itens = matriz.id_matriz === 10 ? [
@@ -115,6 +134,20 @@ const servidor = createServer(async (req, res) => {
   for await (const parte of req) partes.push(parte);
   const corpo = partes.length ? JSON.parse(Buffer.concat(partes)) : {};
   const json = (dados, status = 200) => res.writeHead(status, { 'content-type':'application/json' }).end(JSON.stringify(dados));
+  const mutacaoMatriz = url.pathname.match(/^\/api\/v1\/matrizes\/gestao\/(\d+)\/(?:(vigencia|arquivamento)\/)?$/);
+  if (mutacaoMatriz && ['POST', 'DELETE'].includes(req.method)) {
+    const indice = modelos.findIndex(item => item.id_matriz === Number(mutacaoMatriz[1]));
+    if (indice === -1) return json({ detail: 'Matriz indisponível.' }, 404);
+    operacoesMatrizes.push(url.pathname);
+    if (req.method === 'DELETE') {
+      modelos.splice(indice, 1);
+      return res.writeHead(204).end();
+    }
+    const situacao = mutacaoMatriz[2] === 'vigencia' ? 'VIGENTE' : 'ARQUIVADA';
+    modelos[indice] = { ...modelos[indice], status: situacao,
+      acoes: { ...acoesLivres, editar: situacao === 'ARQUIVADA' ? 'Matriz arquivada.' : null } };
+    return json(detalheModelo(modelos[indice]));
+  }
   const operacaoAcesso = url.pathname.match(/^\/api\/v1\/auth\/(login|cadastro|refresh)\/$/)?.[1];
   if (req.method === 'POST' && operacaoAcesso) {
     enviosAcesso[operacaoAcesso]++;
@@ -123,15 +156,36 @@ const servidor = createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname.startsWith('/api/v1/matrizes/gestao/') && !url.search) {
     leiturasGestao.push(url.pathname);
   }
-  if (detalheEditavel && !url.search && [rotaMatrizEditavel, rotaDisciplinaEditavel].includes(url.pathname)) {
+  if (detalheEditavel && !url.search && [
+    rotaMatrizEditavel, rotaDisciplinaEditavel, rotaDisciplinasEditavel, rotaDisciplinaReaproveitada,
+  ].includes(url.pathname)) {
     requisicoesEdicao.push({ metodo: req.method, caminho: url.pathname, corpo });
     if (url.pathname === rotaMatrizEditavel && req.method === 'GET') return json(detalheEditavel);
     if (url.pathname === rotaMatrizEditavel && req.method === 'PATCH') {
+      if (recusarEdicao) {
+        recusarEdicao = false;
+        detalheEditavel = { ...detalheEditavel, titulo: 'Currículo alterado no servidor' };
+        return json({ detail: 'Conflito simulado.' }, 409);
+      }
       detalheEditavel = { ...detalheEditavel, ...corpo };
+      Object.assign(modelos.find(item => item.id_matriz === 11), corpo);
       return json(detalheEditavel);
     }
     if (url.pathname === rotaDisciplinaEditavel && req.method === 'PATCH') {
       detalheEditavel.disciplinas[0] = { ...detalheEditavel.disciplinas[0], ...corpo };
+      return json(detalheEditavel);
+    }
+    if (url.pathname === rotaDisciplinasEditavel && req.method === 'POST') {
+      detalheEditavel.disciplinas.push({
+        ...disciplinaCatalogo, ...corpo, id_item_matriz: 112, id_matriz: 11, campos_gerais_bloqueados: true,
+        motivo_exclusao: null,
+      });
+      detalheEditavel.qtd_disciplinas = detalheEditavel.disciplinas.length;
+      return json(detalheEditavel, 201);
+    }
+    if (url.pathname === rotaDisciplinaReaproveitada && req.method === 'DELETE') {
+      detalheEditavel.disciplinas = detalheEditavel.disciplinas.filter(item => item.id_item_matriz !== 112);
+      detalheEditavel.qtd_disciplinas = detalheEditavel.disciplinas.length;
       return json(detalheEditavel);
     }
     return json({ detail: 'Operação não prevista na simulação de edição.' }, 409);
@@ -145,10 +199,14 @@ const servidor = createServer(async (req, res) => {
       if (corpo.email === 'ocupado@example.invalid') return json({ detail: 'E-mail já cadastrado.' }, 409);
       return json({ ...perfil(), email: corpo.email.toLowerCase() }, 201);
     case '/api/v1/me/': return json(perfil());
-    case '/api/v1/cursos/': return json({ resultados:[{id_curso:1,codigo:'CC',nome:'Ciência da Computação — UECE'}] });
+    case '/api/v1/cursos/':
+      if (falharCursos) return json({ detail: 'Falha simulada.' }, 503);
+      return json({ resultados:[{id_curso:1,codigo:'CC',nome:'Ciência da Computação — UECE'}] });
     case '/api/v1/matrizes/':
       if (matrizesAcessoPendentes) await matrizesAcessoPendentes.promise;
       return json({ resultados:matrizes });
+    case '/api/v1/matrizes/gestao/catalogo/':
+      return json({ disciplina: url.searchParams.get('codigo') === 'CAT02' ? disciplinaCatalogo : null });
     case '/api/v1/matrizes/gestao/': {
       if (req.method === 'GET' && falharLista) {
         falharLista = false;
@@ -156,6 +214,8 @@ const servidor = createServer(async (req, res) => {
         return json({ detail: 'Falha simulada na atualização.' }, 503);
       }
       if (req.method !== 'POST') return json({ resultados:modelos });
+      if (criacaoPendente) await criacaoPendente.promise;
+      if (corpo.titulo === 'Rascunho recusado') return json({ titulo: 'Título recusado no teste.' }, 400);
       criacoes.push(corpo);
       const id = 20 + criacoes.length;
       const idOrigem = corpo.id_matriz_origem;
@@ -166,6 +226,7 @@ const servidor = createServer(async (req, res) => {
       const { titulo, ano, qtd_optativas_necessarias } = corpo;
       const resumo = {
         ...modelos[2], id_matriz: id, titulo, ano, qtd_optativas_necessarias, qtd_disciplinas: disciplinas.length,
+        status: 'RASCUNHO', acoes: acoesLivres,
       };
       modelos.unshift(resumo);
       if (perderResposta) {
@@ -262,9 +323,10 @@ try {
     }
     throw new Error(`Tempo esgotado: ${expression}`);
   }
-  const clique = (texto, selector = 'button, summary') => js(
-    `[...document.querySelectorAll(${JSON.stringify(selector)})].find(e=>e.textContent.trim()===${JSON.stringify(texto)}).click()`
-  );
+  const clique = async (texto, selector = 'button, summary') => {
+    await aguardar(`!document.querySelector('.carregamento-sobreposto[open]')`);
+    return js(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(e=>e.textContent.trim()===${JSON.stringify(texto)}).click()`);
+  };
   const g = seletor => `document.querySelector(${JSON.stringify(seletor)})`;
   async function cliqueReal(seletor) {
     await js(`${g(seletor)}.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })`);
@@ -283,11 +345,11 @@ try {
     await js(`${g('#login-email')}.value='simulado@example.invalid'; ${g('#login-senha')}.value=${JSON.stringify(senha)}; ${g('form')}.requestSubmit()`);
   }
   async function pressionarTecla(key, windowsVirtualKeyCode) {
-    await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, windowsVirtualKeyCode });
-    await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key, windowsVirtualKeyCode });
+    await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code: key, windowsVirtualKeyCode });
+    await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode });
   }
   const seletorSobreposto = '.carregamento-sobreposto';
-  const seletorNotificacao = '.notificacao-acesso';
+  const seletorNotificacao = '.notificacao-temporaria';
   const larguraPainel = `${g('.acesso-painel')}.getBoundingClientRect().width`;
   async function medirAcesso(cadastro) {
     const medicoes = [];
@@ -359,6 +421,10 @@ try {
   async function prepararCadastro() {
     await clique('Criar conta', '.acesso-convite-cadastro button');
     await aguardar(g('summary#cadastro-curso'));
+    await js(`${g('summary#cadastro-curso')}.focus(); ${g('summary#cadastro-curso')}.click()`);
+    await aguardar(`${g('#cadastro-curso')}.closest('details').open`);
+    await pressionarTecla('Escape', 27);
+    await aguardar(`!${g('#cadastro-curso')}.closest('details').open`);
     await js(`${g('summary#cadastro-curso')}.click(); ${g('[aria-labelledby="cadastro-curso-rotulo"] button')}.click()`);
   }
   async function enviarCadastro(email, senha = 'simulada-segura') {
@@ -423,6 +489,14 @@ try {
     liberarInvalido();
     await aguardar(`!${g(seletorSobreposto)} && ${g('[role=alert]')}.textContent.includes('incorretos')`);
 
+    falharCursos = true;
+    await clique('Criar conta', '.acesso-convite-cadastro button');
+    await aguardar(`${g('form [role=alert]')}.textContent.includes('Verifique sua conexão e atualize a página.')`);
+    assert.ok(await js(`${g('#cadastro-curso')}.disabled`));
+    assert.equal(await js(`${g('form')}.textContent.includes('Recarregar cursos')`), false);
+    await clique('Entrar', '.acesso-alternar-formulario button');
+    falharCursos = false;
+
     matrizesAcessoPendentes = Promise.withResolvers();
     await prepararCadastro();
     await aguardar(g('#cadastro-matriz[data-carregando]'));
@@ -457,10 +531,10 @@ try {
     assert.equal(await js(`${g('#login-email')}.value`), 'nova@example.invalid');
     assert.equal(await js('document.activeElement.id'), 'login-senha');
     await aguardar(`parseFloat(getComputedStyle(${g('label[for=login-email]')}).top) < 7`);
-    assert.match(await js(`${g('.notificacao-acesso [role=status]')}.textContent`), /Conta criada com sucesso/);
+    assert.match(await js(`${g(`${seletorNotificacao} [role=status]`)}.textContent`), /Conta criada com sucesso/);
     assert.equal(await js(`!!${g('form .aviso-acesso--sucesso')}`), false);
     const dimensoesComAviso = await js(`JSON.stringify(${g('.acesso-painel')}.getBoundingClientRect())`);
-    await clique('×', '.notificacao-acesso button');
+    await clique('×', `${seletorNotificacao} button`);
     await aguardar(`!${g(seletorNotificacao)}`);
     assert.equal(await js(`JSON.stringify(${g('.acesso-painel')}.getBoundingClientRect())`), dimensoesComAviso);
 
@@ -532,6 +606,16 @@ try {
   assert.equal(mudancas, 0);
   await aguardar(`!${g('dialog[open]')}`);
   console.log('Perfil exibe matriz arquivada e cancelar não grava');
+  await clique('Trocar matriz');
+  await aguardar(g('dialog[open] summary'));
+  await cliqueReal('dialog[open] summary');
+  await aguardar(g('dialog details[open]'));
+  await aguardar(`document.activeElement === ${g('dialog summary')}`);
+  await pressionarTecla('Escape', 27);
+  await aguardar(`${g('dialog[open]')} && !${g('dialog details[open]')}`);
+  await pressionarTecla('Escape', 27);
+  await aguardar(`!${g('dialog[open]')}`);
+  assert.equal(mudancas, 0);
 
   await clique('Fluxograma', 'nav button');
   await aguardar(g('[data-disciplina-id="102"]'));
@@ -607,27 +691,78 @@ try {
   await clique('Sair da conta');
   papel = 'COORDENADOR';
   await login();
-  await aguardar(`document.querySelector('main h1')?.textContent.includes('Gestão de matrizes curriculares')`);
+  await aguardar(`${g('#coord-titulo')}.textContent === 'Matrizes'`);
   assert.equal(await js(`!!${g('.cabecalho-trilha__navegacao')}`), false);
   await aguardar(`${g('.cabecalho-trilha')}.textContent.includes('Ciência da Computação')`);
   await aguardar(`! ${g('.coord-criar')}.disabled`);
-  const abrirRascunho = `Array.from(document.querySelectorAll('.coord-abrir-matriz'))
-    .find(botao => botao.querySelector('strong').textContent === 'Currículo 2028').click()`;
+  const abrirMatriz = titulo => `Array.from(document.querySelectorAll('.coord-abrir-matriz'))
+    .find(botao => botao.querySelector('strong').textContent === ${JSON.stringify(titulo)}).click()`;
+  const voltarMatrizes = () => clique('Voltar', 'button[aria-label="Voltar às matrizes"]');
+  const abrirRascunho = abrirMatriz('Currículo 2028');
   await js(abrirRascunho);
   await aguardar(`${g('#coord-titulo')}.textContent === 'Matriz curricular' && ${g('.coord-vazio[role=status]')}`);
   await aguardar(`${g('#coord-titulo')}.textContent === 'Currículo 2028' && ${g('#matriz-titulo')}`);
-  await clique('Voltar às matrizes');
+  await voltarMatrizes();
   assert.ok(await js(`!!${g('.coord-matrizes')} && !${g('.coord-atualizando')}`));
   await js(abrirRascunho);
   assert.ok(await js(`${g('#coord-titulo')}.textContent === 'Currículo 2028' && !${g('.coord-atualizando')}`));
   assert.deepEqual(leiturasGestao, ['/api/v1/matrizes/gestao/', '/api/v1/matrizes/gestao/12/']);
-  await clique('Voltar às matrizes');
+  await voltarMatrizes();
   console.log(`Gestão: 2 GETs para listar, abrir, voltar e reabrir. Atraso simulado de ${atrasoGestaoMs} ms na abertura fria.`);
-  await clique('Gestão de ofertas');
-  await aguardar(`document.querySelector('main h1')?.textContent.includes('Gestão de ofertas')`);
-  await clique('Voltar às matrizes');
+
+  assert.deepEqual(await js(`Array.from(document.querySelectorAll('.coord-grupo-matrizes'), grupo =>
+    [grupo.querySelector('h2').id, grupo.querySelector('h2 span').textContent])`), [
+    ['coord-grupo-VIGENTE', '3'], ['coord-grupo-RASCUNHO', '3'], ['coord-grupo-ARQUIVADA', '1'],
+  ]);
+  assert.deepEqual(await js(`Array.from(document.querySelectorAll('#coord-grupo-RASCUNHO + .coord-matrizes strong'),
+    elemento => elemento.textContent)`), ['Alfa 2028', 'Currículo 2028', 'Zeta 2028']);
+  const acaoCartao = (titulo, seletor) => js(`Array.from(document.querySelectorAll('.coord-cartao'))
+    .find(cartao => cartao.querySelector('strong').textContent === ${JSON.stringify(titulo)})
+    .querySelector(${JSON.stringify(seletor)}).click()`);
+  await acaoCartao('Currículo 2028', '.coord-vigencia');
+  await aguardar(`${g('.aviso-acesso--advertencia')}.textContent.includes('disciplinas obrigatórias')`);
+  assert.equal(await js(`!!${g('dialog[open]')}`), false);
+  assert.deepEqual(operacoesMatrizes, []);
+  await clique('×', `${seletorNotificacao} button`);
+  await aguardar(`!${g(seletorNotificacao)}`);
+
+  await acaoCartao('Alfa 2028', '.coord-vigencia');
+  await aguardar(`${g('dialog[open]')}.textContent.includes('Disponibilizar a matriz “Alfa 2028” para novos cadastros?')`);
+  await clique('Tornar vigente', 'dialog button');
+  await aguardar(`${g('#coord-grupo-VIGENTE + .coord-matrizes')}.textContent.includes('Alfa 2028')`);
+  await acaoCartao('Matriz com alunos', '.coord-excluir-matriz');
+  await aguardar(`${g('dialog[open] h2')}.textContent === 'Arquivar matriz'`);
+  assert.match(await js(`${g('dialog[open] .coord-confirmacao > p')}.textContent`), /pois possui vínculos acadêmicos/);
+  await clique('Arquivar matriz', 'dialog button');
+  await aguardar(`${g('#coord-grupo-ARQUIVADA + .coord-matrizes')}.textContent.includes('Matriz com alunos')`);
+  await acaoCartao('Matriz em oferta', '.coord-excluir-matriz');
+  await aguardar(`${g('dialog[open]')}.textContent.includes(${JSON.stringify(motivoOferta)})`);
+  assert.equal(await js(`${g('dialog[open]')}.textContent.includes('Arquivar matriz')`), false);
+  await clique('Fechar', 'dialog button');
+  await acaoCartao('Zeta 2028', '.coord-excluir-matriz');
+  await aguardar(`${g('dialog[open]')}.textContent.includes('Excluir a matriz “Zeta 2028”. Tem certeza?')`);
+  assert.equal(await js(`document.querySelectorAll('.dialogo-trilha__fechar').length`), 0);
+  const botaoExcluirModal = 'dialog[open] .coord-confirmacao .botao--destrutivo';
+  const pontoExcluir = await js(`(()=>{const r=${g(botaoExcluirModal)}.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+  await cdp('Input.dispatchMouseEvent', {type:'mouseMoved', ...pontoExcluir});
+  await aguardar(`getComputedStyle(${g(botaoExcluirModal)}).color === 'rgb(255, 255, 255)' && getComputedStyle(${g(botaoExcluirModal)}).backgroundColor === 'rgb(128, 31, 37)'`);
+  await clique('Excluir matriz', 'dialog button');
+  await aguardar(`!${g('.coord-grupos-matrizes')}.textContent.includes('Zeta 2028')`);
+  assert.deepEqual(operacoesMatrizes, [
+    '/api/v1/matrizes/gestao/13/vigencia/', '/api/v1/matrizes/gestao/14/arquivamento/', '/api/v1/matrizes/gestao/16/',
+  ]);
+  await js(abrirMatriz('Matriz em oferta'));
+  await aguardar(`${g('.coord-dados-matriz')}.textContent.includes('Meta de optativas')`);
+  assert.ok(await js(`${g('#matriz-titulo')}?.readOnly && ${g('#matriz-ano')}?.readOnly && ${g('#matriz-meta')}?.readOnly`));
+  await voltarMatrizes();
   await aguardar(`! ${g('.coord-criar')}.disabled`);
-  await clique('Criar matriz');
+  console.log('Grupos ordenados, vigência permitida e impedida, exclusão, arquivamento e dados de matriz para consulta');
+
+  await clique('Ofertas de matrícula');
+  await aguardar(`${g('#coord-titulo')}.textContent === 'Ofertas'`);
+  await voltarMatrizes();
+  await aguardar(`! ${g('.coord-criar')}.disabled`);
+  await clique('+ Nova matriz');
   await aguardar(g('#coord-matriz-origem'));
   assert.deepEqual(leiturasModelo, []);
   async function abrirOrigens() {
@@ -681,32 +816,54 @@ try {
   await contagem(0, 0, 0);
   await marcar(2);
 
-  function preencherMatriz(titulo) {
-    return js(`
-      ${g('#matriz-titulo')}.value=${JSON.stringify(titulo)};
-      ${g('#matriz-ano')}.value='2029';
-      ${g('#matriz-meta')}.value='3';
-    `);
+  function preencherCampo(seletor, valor) {
+    return js(`(() => {
+      const campo = ${g(seletor)};
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(campo, ${JSON.stringify(valor)});
+      campo.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
   }
+  async function preencherMatriz(titulo) {
+    await preencherCampo('#matriz-titulo', titulo);
+    await preencherCampo('#matriz-ano', '2029');
+    await preencherCampo('#matriz-meta', '3');
+  }
+  await voltarMatrizes();
+  await aguardar(`${g('dialog[open] h2')}.textContent === 'Alterações não salvas'`);
+  await clique('Continuar editando', 'dialog button');
+  await contagem(1, 2, 3);
   await preencherMatriz('Cópia seletiva');
+  falharLista = true;
+  const liberacaoCriacao = Promise.withResolvers();
+  criacaoPendente = liberacaoCriacao;
   await clique('Criar matriz', 'button[type=submit]');
-  await aguardar(`${g('#coord-titulo')}.textContent === 'Cópia seletiva' && ${g('.coord-disciplinas')}`);
+  await aguardar(g(`${seletorSobreposto}:modal`));
+  assert.equal(await js(`${g('form button[type=submit]')}.textContent.trim()`), 'Criar matriz');
+  assert.equal(await js(`${g('#matriz-titulo')}.disabled`), false);
+  await js(`${g('form')}.requestSubmit()`);
+  criacaoPendente = undefined;
+  liberacaoCriacao.resolve();
+  const grupoRascunhos = '#coord-grupo-RASCUNHO + .coord-matrizes';
+  await aguardar(`${g('#coord-titulo')}.textContent === 'Matrizes' && ${g(grupoRascunhos)}.textContent.includes('Cópia seletiva')`);
+  assert.match(await js(`${g(seletorNotificacao)}.textContent`), /Matriz criada/);
+  await aguardar(`!${g(seletorSobreposto)}`);
   assert.deepEqual(criacoes, [{
     titulo: 'Cópia seletiva', ano: 2029, qtd_optativas_necessarias: 3,
     id_matriz_origem: 10, ids_itens_origem: [103], revisao_curriculo: '10'.padStart(64, '0'),
   }]);
   assert.deepEqual(leiturasModelo, [10, 11, 10]);
-  falharLista = true;
-  await clique('Voltar às matrizes');
-  await aguardar(`${g('.coord-atualizando')} && ${g('.coord-matrizes')}.textContent.includes('Cópia seletiva')`);
+  await aguardar(`${g('.coord-atualizando')} && ${g(grupoRascunhos)}.textContent.includes('Cópia seletiva')`);
   await aguardar(`${g('[role=alert]')} && ${g('.coord-criar')}.disabled`);
-  assert.ok(await js(`${g('.coord-matrizes')}.textContent.includes('Cópia seletiva')`));
+  assert.ok(await js(`${g(grupoRascunhos)}.textContent.includes('Cópia seletiva')`));
   assert.equal(await js(`${g('.coord-ofertas')}.disabled`), false);
   await clique('Tentar novamente');
   await aguardar(`! ${g('.coord-criar')}.disabled`);
+  await js(abrirMatriz('Cópia seletiva'));
+  await aguardar(`${g('#coord-titulo')}.textContent === 'Cópia seletiva' && ${g('.coord-disciplinas')}`);
+  await voltarMatrizes();
   console.log(`Falha de atualização após ${atrasoGestaoMs} ms simulados mantém a lista e bloqueia escritas até novo GET.`);
 
-  await clique('Criar matriz');
+  await clique('+ Nova matriz');
   await aguardar(g('#coord-matriz-origem'));
   assert.match(await js(`${g('#coord-matriz-origem')}.textContent`), /Começar do zero/);
   await preencherMatriz('Rascunho com resposta perdida');
@@ -714,28 +871,70 @@ try {
   await clique('Criar matriz', 'button[type=submit]');
   await aguardar(`${g('[role=alert]')}.textContent.includes('Não foi possível confirmar')`);
   assert.equal(await js(`!!${g('button[type=submit]')}`), false);
+  assert.ok(await js(`${g('#matriz-titulo')}.value === 'Rascunho com resposta perdida' && ${g('.botao-voltar')}.disabled`));
   await clique('Atualizar dados');
-  await aguardar(`${g('.coord-matrizes')}.textContent.includes('Rascunho com resposta perdida')`);
+  await aguardar(`${g(grupoRascunhos)}.textContent.includes('Rascunho com resposta perdida')`);
   assert.deepEqual(criacoes[1], { titulo: 'Rascunho com resposta perdida', ano: 2029, qtd_optativas_necessarias: 3 });
   assert.equal(criacoes.length, 2);
+  perderResposta = false;
   console.log('US-04 a 390 px: consulta sob demanda, troca de origem, pré-requisitos, abertura do rascunho e recuperação sem reenviar');
+
+  await aguardar(`! ${g('.coord-criar')}.disabled`);
+  await clique('+ Nova matriz');
+  await preencherMatriz('Rascunho recusado');
+  await preencherCampo('#matriz-ano', '0');
+  await clique('Criar matriz', 'button[type=submit]');
+  await aguardar(`${g('#coord-erro-campo')}.textContent.includes('Ano deve ser um número inteiro')`);
+  assert.equal(await js('document.activeElement.id'), 'matriz-ano');
+  assert.equal(await js(`!!${g(seletorSobreposto)}`), false);
+  await preencherCampo('#matriz-ano', '2029');
+  await preencherCampo('#matriz-meta', '1.5');
+  await clique('Criar matriz', 'button[type=submit]');
+  await aguardar(`${g('#coord-erro-campo')}.textContent.includes('Meta de optativas deve ser um número inteiro')`);
+  await preencherCampo('#matriz-meta', '3');
+  await clique('Criar matriz', 'button[type=submit]');
+  await aguardar(`${g('[role=alert]')}.textContent.includes('Título recusado no teste.') && !${g(seletorSobreposto)}`);
+  assert.equal(await js(`${g('#matriz-titulo')}.value`), 'Rascunho recusado');
+  await preencherCampo('#matriz-titulo', '');
+  await preencherCampo('#matriz-ano', '');
+  await preencherCampo('#matriz-meta', '0');
+  await voltarMatrizes();
+  await aguardar(g('.coord-grupos-matrizes'));
+  assert.equal(await js(`!!${g('dialog[open]')}`), false);
+  await clique('+ Nova matriz');
+  await preencherMatriz('Rascunho vazio confirmado');
+  await clique('Criar matriz', 'button[type=submit]');
+  await aguardar(`${g(grupoRascunhos)}.textContent.includes('Rascunho vazio confirmado')`);
+  assert.deepEqual(criacoes[2], { titulo: 'Rascunho vazio confirmado', ano: 2029, qtd_optativas_necessarias: 3 });
+  assert.match(await js(`${g(seletorNotificacao)}.textContent`), /Matriz criada/);
+  await aguardar(`! ${g('.coord-criar')}.disabled`);
 
   detalheEditavel = detalheModelo(modelos.find(matriz => matriz.id_matriz === 11));
   const motivoProtecao = 'Este item possui vínculos de planejamento ou progresso acadêmico.';
   detalheEditavel.disciplinas[0].motivo_exclusao = motivoProtecao;
+  detalheEditavel.disciplinas[0].campos_gerais_bloqueados = true;
+  detalheEditavel.disciplinas[0].ementa = 'Ementa protegida.';
   await js(`Array.from(document.querySelectorAll('.coord-abrir-matriz'))
     .find(botao => botao.querySelector('strong').textContent === 'Currículo 2027').click()`);
   await aguardar(g('.coord-disciplina'));
-  await js(`${g('#matriz-titulo')}.value = 'Currículo revisado'`);
+  assert.ok(await js(`${g('.coord-disciplina')}.textContent.includes('Pré-requisitos:') && !/\\b4 créditos|60 h|Ver ementa/.test(${g('.coord-disciplina')}.textContent)`));
+  assert.equal(await js(`document.querySelectorAll('.coord-disciplina-acoes button svg').length`), 2);
+  await preencherCampo('#busca-disciplinas', 'sem correspondência');
+  await aguardar(`${g('.coord-vazio[role=status]')}.textContent.includes('Nenhuma disciplina encontrada')`);
+  await preencherCampo('#busca-disciplinas', 'nov01');
+  await aguardar(g('.coord-disciplina'));
+  await preencherCampo('#matriz-titulo', 'Currículo revisado');
   await clique('Salvar alterações', 'button[type=submit]');
   await aguardar(`${g('#coord-titulo')}.textContent === 'Currículo revisado'`);
 
   const editarDisciplina = 'button[aria-label="Editar Disciplina da nova matriz"]';
   await js(`${g(editarDisciplina)}.focus(); ${g(editarDisciplina)}.click()`);
   await aguardar(g('dialog[open] #disc-creditos'));
+  assert.ok(await js(`${g('#disc-codigo')}.readOnly && ${g('#disc-nome')}.readOnly && ${g('dialog textarea')}.readOnly`));
+  assert.match(await js(`${g('dialog textarea')}.value`), /Ementa protegida/);
   await js(`${g('#disc-creditos')}.value = '6'`);
   await clique('Salvar disciplina', 'dialog button');
-  await aguardar(`! ${g('dialog[open]')} && ${g('.coord-disciplina')}.textContent.includes('6 créditos')`);
+  await aguardar(`! ${g('dialog[open]')}`);
   await aguardar(`document.activeElement === ${g(editarDisciplina)}`);
 
   const excluirDisciplina = 'button[aria-label="Excluir Disciplina da nova matriz"]';
@@ -751,7 +950,108 @@ try {
   ]);
   assert.equal(requisicoesEdicao[1].corpo.titulo, 'Currículo revisado');
   assert.equal(requisicoesEdicao[2].corpo.creditos, 6);
+  assert.equal(['codigo', 'nome', 'ementa'].some(campo => campo in requisicoesEdicao[2].corpo), false);
   console.log('Gestão: edições de matriz e disciplina, exclusão protegida e restauração de foco');
+
+  const fecharDialogo = () => pressionarTecla('Escape', 27);
+  assert.equal(await js(`document.querySelectorAll('.dialogo-trilha__fechar').length`), 0);
+  const doisDialogos = `document.querySelectorAll('dialog[open]').length === 2 && document.body.textContent.includes('Alterações não salvas')`;
+  await js(`${g(editarDisciplina)}.click()`);
+  await aguardar(g('dialog[open] #disc-creditos'));
+  await preencherCampo('#disc-creditos', '7');
+  await js(`${g('#disc-tipo')}.focus(); ${g('#disc-tipo')}.click()`);
+  await aguardar(g('dialog details[open]'));
+  await pressionarTecla('Escape', 27);
+  await aguardar(`!${g('dialog details[open]')}`);
+  assert.equal(await js(`document.querySelectorAll('dialog[open]').length`), 1);
+  await pressionarTecla('Escape', 27);
+  await aguardar(doisDialogos);
+  await fecharDialogo();
+  await aguardar(`document.querySelectorAll('dialog[open]').length === 1 && ${g('#disc-creditos')}.value === '7'`);
+  await fecharDialogo();
+  await aguardar(doisDialogos);
+  await pressionarTecla('Escape', 27);
+  await aguardar(`document.querySelectorAll('dialog[open]').length === 1 && ${g('#disc-creditos')}.value === '7'`);
+  await clique('Cancelar', 'dialog button');
+  await aguardar(doisDialogos);
+  await clique('Voltar sem salvar', 'dialog button');
+  await aguardar(`!${g('dialog[open]')}`);
+  assert.equal(requisicoesEdicao.length, 3);
+
+  await preencherCampo('#busca-disciplinas', '');
+  await clique('+ Adicionar disciplina');
+  await aguardar(g('#disc-codigo'));
+  await preencherCampo('#disc-codigo', 'CAT02');
+  await aguardar(`${g('.coord-reaproveitar')}.textContent.includes('Disciplina reaproveitada')`);
+  await clique('Reaproveitar disciplina', 'dialog button');
+  assert.ok(await js(`${g('#disc-nome')}.readOnly && ${g('dialog textarea')}.readOnly`));
+  assert.match(await js(`${g('dialog textarea')}.value`), /Ementa do catálogo/);
+  await preencherCampo('#disc-creditos', '4');
+  await preencherCampo('#disc-horas', '60');
+  await clique('Salvar disciplina', 'dialog button');
+  const excluirReaproveitada = 'button[aria-label="Excluir Disciplina reaproveitada"]';
+  await aguardar(g(excluirReaproveitada));
+  const inclusao = requisicoesEdicao.at(-1);
+  assert.equal(inclusao.metodo, 'POST');
+  assert.equal(inclusao.corpo.id_disciplina_reaproveitada, 91);
+  assert.equal(['nome', 'ementa'].some(campo => campo in inclusao.corpo), false);
+  await js(`${g(excluirReaproveitada)}.click()`);
+  await aguardar(`${g('dialog[open] h2')}.textContent === 'Excluir disciplina da matriz'`);
+  await clique('Excluir disciplina', 'dialog button');
+  await aguardar(`!${g(excluirReaproveitada)} && ${g(seletorNotificacao)}.textContent.includes('Alteração salva.')`);
+  assert.equal(requisicoesEdicao.at(-1).caminho, rotaDisciplinaReaproveitada);
+
+  recusarEdicao = true;
+  await preencherCampo('#matriz-titulo', 'Rascunho local');
+  await clique('Salvar alterações', 'button[type=submit]');
+  await aguardar(`${g('[role=alert]')}.textContent.includes('Conflito simulado.')`);
+  assert.ok(await js(`${g('.botao-voltar')}.disabled`));
+  await clique('Atualizar dados');
+  await aguardar(`${g('#coord-titulo')}.textContent === 'Currículo alterado no servidor' && ${g('form button[type=submit]')}`);
+  assert.equal(await js(`${g('#matriz-titulo')}.value`), 'Rascunho local');
+  await clique('Salvar alterações', 'button[type=submit]');
+  await aguardar(`${g('#coord-titulo')}.textContent === 'Rascunho local'`);
+  await js(`window.notificacaoAnterior = ${g(seletorNotificacao)}; void 0`);
+  await preencherCampo('#matriz-titulo', 'Rascunho local revisado');
+  await clique('Salvar alterações', 'button[type=submit]');
+  await aguardar(`${g('#coord-titulo')}.textContent === 'Rascunho local revisado' && ${g(seletorNotificacao)} !== notificacaoAnterior`);
+  await voltarMatrizes();
+  await aguardar(`${g('#coord-titulo')}.textContent === 'Matrizes' && ${g(seletorNotificacao)}.textContent.includes('Alteração salva.')`);
+  assert.equal(await js(`!!${g('dialog[open]')}`), false);
+  await esperar(3000);
+  assert.ok(await js(`!!${g(seletorNotificacao)}`));
+  await aguardar(`!${g(seletorNotificacao)}`);
+  console.log('Alterações não salvas por Escape e Cancelar, preservação na revalidação e notificações repetidas após sucesso');
+
+  await aguardar(`! ${g('.coord-criar')}.disabled`);
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
+  const listaDesktop = await cdp('Page.captureScreenshot', { format: 'png' });
+  await writeFile(join(diretorio, 'gestao-1366.png'), Buffer.from(listaDesktop.data, 'base64'));
+  await js(abrirMatriz('Currículo 2028'));
+  await aguardar(g('#matriz-ano'));
+  for (const [width, height] of [[1366, 768], [1920, 1080], [390, 844], [320, 568]]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+    assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'));
+    const [nome, ano, meta] = await js(`['#matriz-titulo', '#matriz-ano', '#matriz-meta'].map(seletor => {
+      const { y, width } = document.querySelector(seletor).getBoundingClientRect();
+      return { y, width };
+    })`);
+    if (width >= 640) {
+      assert.equal(nome.y, ano.y);
+      assert.equal(ano.y, meta.y);
+      assert.ok(nome.width > ano.width && Math.abs(ano.width - meta.width) < 1,
+        `Larguras em ${width}px: ${nome.width}, ${ano.width}, ${meta.width}`);
+    } else {
+      assert.ok(nome.y < ano.y);
+    }
+    const imagem = await cdp('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(diretorio, `matriz-${width}.png`), Buffer.from(imagem.data, 'base64'));
+  }
+  await voltarMatrizes();
+  await aguardar(g('.coord-grupos-matrizes'));
+  const listaMovel = await cdp('Page.captureScreenshot', { format: 'png' });
+  await writeFile(join(diretorio, 'gestao-320.png'), Buffer.from(listaMovel.data, 'base64'));
+  console.log('Gestão sem transbordamento e campos responsivos em 1366×768, 1920×1080, 390×844 e 320×568');
 
   assert.deepEqual(excecoes, []);
   console.log('Coordenação abre diretamente, mantém Ofertas, curso e saída');

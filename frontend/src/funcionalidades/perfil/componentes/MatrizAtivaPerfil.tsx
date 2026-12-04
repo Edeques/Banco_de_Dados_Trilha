@@ -1,3 +1,4 @@
+import { CirculosCarregamento } from '../../../componentes/CirculosCarregamento';
 import { useEffect, useState } from 'react';
 import { Botao } from '../../../componentes/Botao';
 import { DialogoTrilha } from '../../../componentes/DialogoTrilha';
@@ -64,7 +65,7 @@ function DialogoTrocaMatriz({ matriz, estado, aoFechar }: {
           <Botao disabled={!nova || estado.indisponivel || estado.visao?.bloqueado_por_oferta}
             onClick={() => {
               if (nova) void trocarMatrizAtiva(matriz.id_matriz, nova.id).then(salvou => { if (salvou) aoFechar(); });
-            }}>{estado.escrevendo ? 'Salvando…' : 'Confirmar troca'}</Botao>
+            }}>Confirmar troca</Botao>
         </div>
       </div>
     </DialogoTrilha>
@@ -95,7 +96,7 @@ export function MatrizAtivaPerfil({ estado }: { estado: EstadoProgresso }) {
           <>{matriz.titulo}{matriz.status === 'ARQUIVADA' && <small className="perfil-matriz__arquivada">Arquivada</small>}</>
         ) : (
           estado.erroConsulta ? <span role="alert">{estado.erroConsulta}</span>
-            : <span className="perfil-carregamento" role="status">Carregando matriz…</span>
+            : <span className="perfil-carregamento" role="status"><CirculosCarregamento localizado /> Carregando matriz…</span>
         )}
         {estado.visao?.bloqueado_por_oferta && (
           <div className="perfil-matriz__aviso">

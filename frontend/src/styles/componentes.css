@@ -100,9 +100,167 @@
   cursor: not-allowed;
 }
 
+/* O diálogo de carregamento bloqueia a interação sem acinzentar os botões. */
+:is(.coordenacao, .fluxograma-aluno, .tela-perfil)[data-escrevendo] .botao:disabled { opacity: 1; }
+
 @media (prefers-reduced-motion: reduce) {
   .botao {
     transition: none;
+  }
+}
+
+/* ==================================================
+   Avisos e notificações
+   ================================================== */
+
+.aviso-acesso {
+  display: flex;
+  align-items: flex-start;
+
+  gap: 10px;
+
+  margin: 0;
+  padding: 11px 13px;
+
+  border: 1px solid;
+  border-radius: 10px;
+
+  font-size: 0.82rem;
+  line-height: 1.45;
+
+  animation:
+    aviso-acesso-entrada 280ms ease-out both;
+}
+
+
+.aviso-acesso--erro {
+  border-color: #f0c8c6;
+
+  background: #fff5f4;
+  color: var(--cor-erro);
+
+  box-shadow: 0 3px 10px
+    rgba(90, 33, 30, 0.06);
+}
+
+
+.aviso-acesso--sucesso {
+  border-color: #b4dec3;
+
+  background: #f0fbf3;
+  color: var(--cor-sucesso);
+}
+
+
+.aviso-acesso__icone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  flex: 0 0 19px;
+
+  width: 19px;
+  height: 19px;
+
+  margin-top: 1px;
+
+  border-radius: 50%;
+
+  color: #fff;
+
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+
+.aviso-acesso--erro .aviso-acesso__icone {
+  background: #aa4039;
+}
+
+
+.aviso-acesso--sucesso .aviso-acesso__icone {
+  background: #257c45;
+}
+
+
+@keyframes aviso-acesso-entrada {
+
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.notificacao-temporaria {
+  position: fixed;
+  z-index: 20;
+  pointer-events: none;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
+  width: min(420px, calc(100% - 24px));
+  animation: aviso-acesso-entrada 180ms ease-out both;
+}
+
+.notificacao-temporaria[data-saindo] {
+  animation: notificacao-temporaria-saida 180ms ease-in both;
+}
+
+.notificacao-temporaria .aviso-acesso {
+  min-height: 46px;
+  align-items: center;
+  padding-inline-end: 48px;
+  box-shadow: var(--sombra-cabecalho);
+  animation: none;
+}
+
+.notificacao-temporaria__fechar {
+  pointer-events: auto;
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  translate: 0 -50%;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cor-primaria-escura);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.notificacao-temporaria__fechar:hover {
+  background: var(--cor-superficie-alternativa);
+}
+
+@keyframes notificacao-temporaria-saida {
+  to { opacity: 0; transform: translateY(-6px); }
+}
+
+.aviso-acesso--advertencia {
+  border-color: #ead4a3;
+  background: #fff8e6;
+  color: #704910;
+}
+
+.aviso-acesso--advertencia .aviso-acesso__icone {
+  background: #8a5a16;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aviso-acesso,
+  .notificacao-temporaria,
+  .notificacao-temporaria[data-saindo] {
+    animation: none;
   }
 }
 
@@ -130,9 +288,15 @@
 }
 
 .carregamento-sobreposto__circulos {
-  display: flex;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  flex-shrink: 0;
   gap: 10px;
 }
+
+.carregamento-sobreposto__circulos[data-localizado] { gap: 5px; }
+.carregamento-sobreposto__circulos[data-localizado] > span { width: 6px; height: 6px; }
 
 /* Conceito de cinco círculos pulsantes inspirado em adamgiebl, Uiverse.io. */
 .carregamento-sobreposto__circulos > span {
@@ -634,6 +798,7 @@
   font-size: 1.15rem;
   font-weight: 750;
 }
+
 
 
 .dialogo-trilha__conteudo {
