@@ -1,11 +1,13 @@
+import { CirculosCarregamento } from '../../../componentes/CirculosCarregamento';
 import { useEffect, useState } from 'react';
 import { Botao } from '../../../componentes/Botao';
 import { DialogoTrilha } from '../../../componentes/DialogoTrilha';
 import { SeletorOpcoes, type OpcaoSelecao } from '../../../componentes/SeletorOpcoes';
 import { consultarMatrizesDoUsuario, type MatrizApi } from '../../../dados/repositorioCatalogo';
-import { FeedbackProgresso } from '../../fluxograma/componentes/FeedbackProgresso';
-import { consultarProgresso, limparErroEscrita, trocarMatrizAtiva } from '../../fluxograma/servicos/repositorioProgresso';
-import type { useProgresso } from '../../fluxograma/servicos/useProgresso';
+import { situacoesMatriz } from '../../curriculo/situacoesMatriz';
+import { FeedbackProgresso } from '../../progresso/componentes/FeedbackProgresso';
+import { consultarProgresso, limparErroEscrita, trocarMatrizAtiva } from '../../progresso/servicos/repositorioProgresso';
+import type { useProgresso } from '../../progresso/servicos/useProgresso';
 
 type EstadoProgresso = ReturnType<typeof useProgresso>;
 type EstadoOpcoes = 'carregando' | 'erro' | OpcaoSelecao[];
@@ -36,7 +38,11 @@ function DialogoTrocaMatriz({ matriz, estado, aoFechar }: {
   return (
     <DialogoTrilha titulo="Trocar matriz curricular" aoFechar={aoFechar} ocupado={estado.escrevendo}>
       <div className="perfil-troca-matriz">
-        <p>Matriz atual <strong>{matriz.titulo}{matriz.status === 'ARQUIVADA' && ' · Arquivada'}</strong></p>
+        <div className="perfil-troca-matriz__atual">
+          <span>Matriz atual</span>
+          <strong>{matriz.titulo}</strong>
+          <small>{matriz.ano} · {situacoesMatriz[matriz.status].nome}</small>
+        </div>
         <SeletorOpcoes id="perfil-nova-matriz" rotulo="Nova matriz"
           opcoes={Array.isArray(opcoes) ? opcoes : []} valor={idNova} aoSelecionar={definirIdNova}
           carregando={opcoes === 'carregando'} desabilitado={!Array.isArray(opcoes) || opcoes.length === 0 || estado.indisponivel}
@@ -52,18 +58,18 @@ function DialogoTrocaMatriz({ matriz, estado, aoFechar }: {
           </>
         )}
         {nova && (
-          <p>Confirme a troca de <strong>{matriz.titulo}</strong> para <strong>{nova.nome}</strong>.
-            Seus planejamentos, progresso e optativas da matriz anterior permanecerão preservados.</p>
+          <p className="perfil-troca-matriz__nota">Trocar para <strong>{nova.nome}</strong>? Seus dados da matriz anterior serão preservados.</p>
         )}
         {estado.visao?.bloqueado_por_oferta && <p role="note">A troca está bloqueada enquanto houver oferta publicada no curso.</p>}
         <FeedbackProgresso mensagem={estado.erroConsulta || estado.erroEscrita}
-          recuperar={estado.requerConsulta || !!estado.erroConsulta} consultando={estado.consultando} />
+          recuperar={estado.requerConsulta || !!estado.erroConsulta} consultando={estado.consultando}
+          atualizando={estado.atualizando} />
         <div className="dialogo-trilha__acoes">
           <Botao variante="secundario" autoFocus disabled={estado.escrevendo} onClick={aoFechar}>Cancelar</Botao>
           <Botao disabled={!nova || estado.indisponivel || estado.visao?.bloqueado_por_oferta}
             onClick={() => {
               if (nova) void trocarMatrizAtiva(matriz.id_matriz, nova.id).then(salvou => { if (salvou) aoFechar(); });
-            }}>{estado.escrevendo ? 'Salvando…' : 'Confirmar troca'}</Botao>
+            }}>Confirmar troca</Botao>
         </div>
       </div>
     </DialogoTrilha>
@@ -94,7 +100,7 @@ export function MatrizAtivaPerfil({ estado }: { estado: EstadoProgresso }) {
           <>{matriz.titulo}{matriz.status === 'ARQUIVADA' && <small className="perfil-matriz__arquivada">Arquivada</small>}</>
         ) : (
           estado.erroConsulta ? <span role="alert">{estado.erroConsulta}</span>
-            : <span className="perfil-carregamento" role="status">Carregando matriz…</span>
+            : <span className="perfil-carregamento" role="status"><CirculosCarregamento localizado /> Carregando matriz…</span>
         )}
         {estado.visao?.bloqueado_por_oferta && (
           <div className="perfil-matriz__aviso">
@@ -103,7 +109,8 @@ export function MatrizAtivaPerfil({ estado }: { estado: EstadoProgresso }) {
           </div>
         )}
         {!editando && <FeedbackProgresso mensagem={matriz ? estado.erroConsulta || estado.erroEscrita : ''}
-          recuperar={estado.requerConsulta || !!estado.erroConsulta} consultando={estado.consultando} />}
+          recuperar={estado.requerConsulta || !!estado.erroConsulta} consultando={estado.consultando}
+          atualizando={estado.atualizando} />}
       </dd>
       {editando && <DialogoTrocaMatriz matriz={matriz} estado={estado} aoFechar={() => definirMatrizEmEdicao(null)} />}
     </div>

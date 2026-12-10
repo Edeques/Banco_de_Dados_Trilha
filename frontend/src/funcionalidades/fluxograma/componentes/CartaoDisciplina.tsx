@@ -1,4 +1,4 @@
-import type { DisciplinaFluxo, SituacaoDisciplina } from '../modelo/tipos';
+import type { DisciplinaFluxo, SituacaoDisciplina } from '../../progresso/modelo/tipos';
 
 export const rotulosSituacao: Record<SituacaoDisciplina, string> = {
   CURSADA: 'Cursada', CURSANDO: 'Cursando', A_CURSAR: 'A cursar',
@@ -30,14 +30,18 @@ export function CartaoDisciplina({ disciplina, foco, relacionado, atenuado, aoSe
       className="fluxo-cartao"
       data-disciplina-id={disciplina.id_item_matriz}
       data-estado={estado}
+      data-ofertada={disciplina.ofertada || undefined}
       data-relacionada={relacionado}
       data-atenuada={atenuado}
       aria-pressed={foco}
+      title="Selecione para destacar o caminho; clique novamente para abrir os detalhes. Clique fora para desfazer a seleção."
+      aria-label={`${disciplina.codigo} · ${disciplina.nome}${disciplina.ofertada ? ' · Ofertada' : ''}. ${rotulosSituacao[disciplina.situacao]}${disciplina.situacao === 'A_CURSAR' ? ` · ${estado === 'liberada' ? 'Liberada' : 'Bloqueada'}` : ''}${disciplina.min_creditos ? ` · Mínimo de ${disciplina.min_creditos} créditos concluídos` : ''}`}
       onClick={() => aoSelecionar(disciplina.id_item_matriz)}
     >
       <span className="fluxo-cartao__interior">
         <span className="fluxo-cartao__meta"><strong>{disciplina.codigo}</strong>{disciplina.creditos} cr</span>
         <span className="fluxo-cartao__nome">{disciplina.nome}</span>
+        {disciplina.ofertada && <span className="fluxo-ofertada"><i aria-hidden="true">●</i> Ofertada</span>}
         <span className="fluxo-cartao__situacao">
           <span><i aria-hidden="true">{iconesSituacao[disciplina.situacao]}</i> {rotulosSituacao[disciplina.situacao]}</span>
           {disciplina.situacao === 'A_CURSAR' && (

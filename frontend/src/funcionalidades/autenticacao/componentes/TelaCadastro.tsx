@@ -21,6 +21,7 @@ import {
 } from '../../../dados/repositorioCatalogo';
 
 import { BotaoAcesso } from './BotaoAcesso';
+import { CarregamentoSobreposto } from '../../../componentes/CarregamentoSobreposto';
 import { AvisoAcesso } from './AvisoAcesso';
 
 import { cadastrarAluno } from '../repositorioAutenticacao';
@@ -65,9 +66,6 @@ export function TelaCadastro({
   const [matrizId, definirMatrizId] =
     useState<number | null>(null);
 
-  const [tentativaCursos, definirTentativaCursos] =
-    useState(0);
-
   const [tentativaMatrizes, definirTentativaMatrizes] =
     useState(0);
 
@@ -111,7 +109,7 @@ export function TelaCadastro({
 
     return () => controlador.abort();
 
-  }, [tentativaCursos]);
+  }, []);
 
 
   // Consultar as matrizes do curso selecionado
@@ -176,26 +174,6 @@ export function TelaCadastro({
     });
 
     definirFeedback('');
-  }
-
-
-  function tentarCursosNovamente() {
-
-    definirCursoId(null);
-
-    definirMatrizId(null);
-
-    definirCursos({
-      situacao: 'carregando',
-      dados: [],
-    });
-
-    definirMatrizes({
-      situacao: 'carregando',
-      dados: [],
-    });
-
-    definirTentativaCursos(atual => atual + 1);
   }
 
 
@@ -382,12 +360,15 @@ export function TelaCadastro({
 
 
   return (
+    <>
     <form
       className="acesso-formulario acesso-formulario--cadastro"
       aria-label="Criar conta de aluno"
       onSubmit={enviar}
       noValidate
       data-enviando={ocupado || undefined}
+      aria-busy={ocupado}
+      inert={ocupado}
     >
 
       <h2 className="acesso-titulo-formulario">
@@ -400,7 +381,6 @@ export function TelaCadastro({
         name="nome"
         autoComplete="name"
         maxLength={255}
-        disabled={ocupado}
         required
       />
 
@@ -413,7 +393,6 @@ export function TelaCadastro({
         autoCapitalize="none"
         spellCheck={false}
         maxLength={254}
-        disabled={ocupado}
         required
       />
 
@@ -428,17 +407,14 @@ export function TelaCadastro({
         aoSelecionar={selecionarCurso}
         placeholder={textoCursos}
         carregando={consultandoCursos}
-        acao={cursos.situacao === 'erro' && (
-          <button type="button" className="acao-texto-acesso" onClick={tentarCursosNovamente}>
-            Recarregar cursos
-          </button>
-        )}
         desabilitado={
-          ocupado ||
           cursos.situacao !== 'sucesso' ||
           cursos.dados.length === 0
         }
       />
+
+      {cursos.situacao === 'erro' && <AvisoAcesso
+        mensagem="Não foi possível carregar os cursos. Verifique sua conexão e atualize a página." />}
 
       <SeletorOpcoes
         id="cadastro-matriz"
@@ -458,7 +434,6 @@ export function TelaCadastro({
           </button>
         )}
         desabilitado={
-          ocupado ||
           cursoId === null ||
           matrizes.situacao !== 'sucesso' ||
           matrizes.dados.length === 0
@@ -472,7 +447,6 @@ export function TelaCadastro({
         name="senha"
         autoComplete="new-password"
         minLength={8}
-        disabled={ocupado}
         required
       />
 
@@ -483,9 +457,8 @@ export function TelaCadastro({
 
       <BotaoAcesso
         type="submit"
-        disabled={consultandoCursos || consultandoMatrizes}
+        disabled={ocupado || consultandoCursos || consultandoMatrizes}
         data-aguardando-dados={consultandoCursos || consultandoMatrizes || undefined}
-        mensagemCarregamento={ocupado ? 'Validando cadastro…' : undefined}
       >
         Criar conta
       </BotaoAcesso>
@@ -506,5 +479,7 @@ export function TelaCadastro({
       </div>
 
     </form>
+    {ocupado && <CarregamentoSobreposto mensagem="Criando sua conta…" />}
+    </>
   );
 }

@@ -16,18 +16,26 @@ export class CacheConsultas<T> {
     this.limite = limite;
   }
 
+  obter(chave: string, { aceitarVencido = false } = {}): T | undefined {
+    const resultado = this.resultados.get(chave);
+    if (resultado && (aceitarVencido || Date.now() < resultado.validoAte)) {
+      return resultado.valor;
+    }
+  }
+
   async consultar(
     chave: string,
     carregar: (signal: AbortSignal) => Promise<T>,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    { forcar = false } = {}
   ): Promise<T> {
     signal?.throwIfAborted();
 
     const resultado = this.resultados.get(chave);
-    if (resultado && Date.now() < resultado.validoAte) {
-      return resultado.valor;
+    if (resultado) {
+      if (forcar) resultado.validoAte = -Infinity;
+      else if (Date.now() < resultado.validoAte) return resultado.valor;
     }
-    this.resultados.delete(chave);
 
     const consulta = this.consultas.get(chave) ?? this.iniciar(chave, carregar);
     const compartilhado = consulta.controlador.signal;
@@ -42,7 +50,7 @@ export class CacheConsultas<T> {
           if (consulta.concluida) {
             this.consultas.delete(chave);
           } else {
-            this.invalidar(chave);
+            this.cancelar(chave);
           }
         }
       };
@@ -76,21 +84,41 @@ export class CacheConsultas<T> {
   invalidar(chave?: string): void {
     if (chave === undefined) {
       this.resultados.clear();
-      const consultas = [...this.consultas.values()];
-      this.consultas.clear();
-      consultas.forEach(consulta => consulta.controlador.abort());
-      return;
+    } else {
+      this.resultados.delete(chave);
     }
-
-    this.resultados.delete(chave);
-    const consulta = this.consultas.get(chave);
-    this.consultas.delete(chave);
-    consulta?.controlador.abort();
+    this.cancelar(chave);
   }
 
-  publicar(chave: string, valor: T): void {
+  expirar(chave?: string): void {
+    if (chave === undefined) {
+      for (const resultado of this.resultados.values()) resultado.validoAte = -Infinity;
+    } else {
+      const resultado = this.resultados.get(chave);
+      if (resultado) resultado.validoAte = -Infinity;
+    }
+    this.cancelar(chave);
+  }
+
+  removerResultado(chave: string): void {
+    this.resultados.delete(chave);
+  }
+
+  publicar(chave: string, valor: T, { revalidar = false } = {}): void {
     this.invalidar(chave);
-    this.guardarResultado(chave, valor);
+    this.guardarResultado(chave, valor, revalidar ? -Infinity : Date.now() + this.validadeMs);
+  }
+
+  private cancelar(chave?: string): void {
+    if (chave === undefined) {
+      const pendentes = [...this.consultas.values()];
+      this.consultas.clear();
+      pendentes.forEach(consulta => consulta.controlador.abort());
+    } else {
+      const consulta = this.consultas.get(chave);
+      this.consultas.delete(chave);
+      consulta?.controlador.abort();
+    }
   }
 
   private iniciar(chave: string, carregar: (signal: AbortSignal) => Promise<T>): Consulta<T> {
@@ -106,8 +134,8 @@ export class CacheConsultas<T> {
     return consulta;
   }
 
-  private guardarResultado(chave: string, valor: T): void {
-    this.resultados.set(chave, { valor, validoAte: Date.now() + this.validadeMs });
+  private guardarResultado(chave: string, valor: T, validoAte = Date.now() + this.validadeMs): void {
+    this.resultados.set(chave, { valor, validoAte });
     if (this.resultados.size > this.limite) {
       const maisAntiga = this.resultados.keys().next();
       if (!maisAntiga.done) {

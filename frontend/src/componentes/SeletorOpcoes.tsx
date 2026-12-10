@@ -1,3 +1,4 @@
+import { CirculosCarregamento } from './CirculosCarregamento';
 import { useEffect, useRef, type ReactNode } from 'react';
 
 
@@ -5,6 +6,7 @@ export interface OpcaoSelecao {
   id: number;
   nome: string;
   detalhe?: string;
+  situacao?: { codigo: string; nome: string };
 }
 
 
@@ -18,6 +20,7 @@ interface PropriedadesSeletor {
   desabilitado?: boolean;
   carregando?: boolean;
   acao?: ReactNode;
+  variante?: 'modelo';
 }
 
 
@@ -31,6 +34,7 @@ export function SeletorOpcoes({
   desabilitado = false,
   carregando = false,
   acao,
+  variante,
 }: PropriedadesSeletor) {
 
   const detalhes = useRef<HTMLDetailsElement>(null);
@@ -91,7 +95,7 @@ export function SeletorOpcoes({
 
 
   return (
-    <div className="seletor-opcoes">
+    <div className="seletor-opcoes" data-variante={variante}>
 
       <div className="seletor-opcoes__cabecalho">
         <span id={`${id}-rotulo`} className="seletor-opcoes__rotulo">
@@ -117,7 +121,7 @@ export function SeletorOpcoes({
           <span>{opcaoSelecionada?.nome ?? placeholder}</span>
 
           {carregando ? (
-            <span className="indicador-carregamento" aria-hidden="true" />
+            <CirculosCarregamento localizado />
           ) : (
             <span aria-hidden="true">⌄</span>
           )}
@@ -130,7 +134,7 @@ export function SeletorOpcoes({
           className="seletor-opcoes__detalhes"
           onKeyDown={evento => {
 
-            if (evento.key === 'Escape') {
+            if (evento.key === 'Escape' && evento.currentTarget.open) {
               evento.preventDefault();
 
               fecharMenu();
@@ -147,8 +151,10 @@ export function SeletorOpcoes({
               }`
             }
           >
-            <span>
-              {opcaoSelecionada?.nome ?? placeholder}
+            <span className="seletor-opcoes__selecionado">
+              <span>{opcaoSelecionada?.nome ?? placeholder}</span>
+              {variante === 'modelo' && opcaoSelecionada?.situacao && <span className={`seletor-opcoes__situacao seletor-opcoes__situacao--${opcaoSelecionada.situacao.codigo}`}>{opcaoSelecionada.situacao.nome}</span>}
+              {variante === 'modelo' && opcaoSelecionada?.detalhe && <small>{opcaoSelecionada.detalhe}</small>}
             </span>
 
             <span
@@ -187,6 +193,7 @@ export function SeletorOpcoes({
                 <span className="seletor-opcoes__descricao">
 
                   <span>{opcao.nome}</span>
+                  {variante === 'modelo' && opcao.situacao && <span className={`seletor-opcoes__situacao seletor-opcoes__situacao--${opcao.situacao.codigo}`}>{opcao.situacao.nome}</span>}
 
                   {opcao.detalhe && (
                     <small>{opcao.detalhe}</small>

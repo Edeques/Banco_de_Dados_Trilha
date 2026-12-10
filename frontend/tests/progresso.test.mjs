@@ -13,7 +13,7 @@ const registro = registerHooks({
 });
 const [sessao, progresso, catalogo, navegacao, grafo, planejamentos] = await Promise.all([
   import('../src/funcionalidades/autenticacao/sessao.ts'),
-  import('../src/funcionalidades/fluxograma/servicos/repositorioProgresso.ts'),
+  import('../src/funcionalidades/progresso/servicos/repositorioProgresso.ts'),
   import('../src/dados/repositorioCatalogo.ts'),
   import('../src/app/navegacao.ts'),
   import('../src/funcionalidades/fluxograma/servicos/dependencias.ts'),
@@ -68,15 +68,25 @@ test('coordenação tem uma página e rejeita estado antigo de Fluxograma e Perf
   assert.deepEqual(navegacao.obterPaginas('ALUNO').map(p => p.id), ['fluxograma', 'matricula', 'planejamentos', 'perfil']);
 });
 
+test('aluno abre no Fluxograma e conserva uma aba permitida', () => {
+  assert.equal(navegacao.obterPaginaInicial('ALUNO'), 'fluxograma');
+  assert.equal(navegacao.obterPaginaInicial('COORDENADOR'), 'coordenacao');
+  assert.equal(navegacao.resolverPagina('ALUNO', 'coordenacao'), 'fluxograma');
+  for (const pagina of ['fluxograma', 'matricula', 'planejamentos', 'perfil']) {
+    assert.equal(navegacao.resolverPagina('ALUNO', pagina), pagina);
+  }
+});
+
 test('caminho usa IDs curriculares, relações transitivas e modos direcionais', () => {
   const lista = [[1, []], [2, [1]], [3, [2]], [4, [2]], [5, []]].map(
     ([id_item_matriz, pre_requisitos]) => ({ id_item_matriz, pre_requisitos }),
   );
-  const anteriores = grafo.obterCaminho(lista, 3, 'anteriores');
+  const indice = grafo.indexarDependencias(lista);
+  const anteriores = grafo.obterCaminho(indice, 3, 'anteriores');
   assert.deepEqual(anteriores.relacoes, [{ origem: 2, destino: 3 }, { origem: 1, destino: 2 }]);
-  const posteriores = grafo.obterCaminho(lista, 2, 'posteriores');
+  const posteriores = grafo.obterCaminho(indice, 2, 'posteriores');
   assert.deepEqual([...posteriores.ids], [2, 3, 4]);
-  assert.deepEqual([...grafo.obterCaminho(lista, 2, 'completo').ids], [2, 1, 3, 4]);
+  assert.deepEqual([...grafo.obterCaminho(indice, 2, 'completo').ids], [2, 1, 3, 4]);
 });
 
 test('ciclos e referências ausentes não repetem arestas nem travam a seleção', () => {
@@ -85,7 +95,7 @@ test('ciclos e referências ausentes não repetem arestas nem travam a seleção
     { id_item_matriz: 2, pre_requisitos: [1, 99] },
     { id_item_matriz: 3, pre_requisitos: [2] },
   ];
-  const resultado = grafo.obterCaminho(lista, 1, 'completo');
+  const resultado = grafo.obterCaminho(grafo.indexarDependencias(lista), 1, 'completo');
   assert.equal(resultado.ids.size, 3);
   assert.equal(resultado.relacoes.length, 3);
 });
@@ -123,6 +133,51 @@ test('consulta compartilhada aplica o snapshot de escrita sem GET adicional e im
   assert.equal(progresso.obterProgresso().visao.resumo.percentual, 100);
   assert.equal(consultas, 1);
   assert.equal(escritas, 1);
+});
+
+test('consulta em cache não publica carregamento e volta a consultar após 30 segundos', async contexto => {
+  let agora = 1000;
+  contexto.mock.method(Date, 'now', () => agora);
+  let leituras = 0;
+  const entrar = preparar(contexto, () => {
+    leituras++;
+    return json(dados());
+  });
+  await entrar();
+  await progresso.consultarProgresso();
+  const estados = [];
+  const cancelar = progresso.observarProgresso(() => estados.push(progresso.obterProgresso().consultando));
+  contexto.after(cancelar);
+  await progresso.consultarProgresso();
+  assert.deepEqual(estados, []);
+  assert.equal(leituras, 1);
+  agora += 30_000;
+  await progresso.consultarProgresso();
+  assert.ok(estados.includes(true));
+  assert.equal(leituras, 2);
+});
+
+test('eventos pareados compartilham retorno mesmo após GET rápido e novos retornos leem oferta externa', async contexto => {
+  let leituras = 0;
+  let bloqueado = false;
+  const entrar = preparar(contexto, () => {
+    leituras++;
+    return json({ ...dados(), bloqueado_por_oferta: bloqueado });
+  });
+  await entrar();
+  await progresso.consultarProgresso();
+  bloqueado = true;
+  await progresso.revalidarProgressoAoVoltar('focus');
+  await progresso.revalidarProgressoAoVoltar('visibilitychange');
+  assert.equal(leituras, 2);
+  assert.equal(progresso.obterProgresso().visao.bloqueado_por_oferta, true);
+  progresso.registrarVisibilidadeOculta();
+  bloqueado = false;
+  await progresso.revalidarProgressoAoVoltar('visibilitychange');
+  assert.equal(leituras, 3);
+  assert.equal(progresso.obterProgresso().visao.bloqueado_por_oferta, false);
+  await progresso.consultarProgresso(true);
+  assert.equal(leituras, 4);
 });
 
 test('resultado incerto requer consulta e nunca repete a mutação perdida', async contexto => {

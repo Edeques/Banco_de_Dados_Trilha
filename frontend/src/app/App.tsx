@@ -1,3 +1,4 @@
+import { CarregamentoSobreposto } from '../componentes/CarregamentoSobreposto';
 import {
   Botao,
 } from '../componentes/Botao';
@@ -70,10 +71,7 @@ export function App() {
 
         {sessao.situacao === 'verificando' ? (
 
-          <p className="estado-sessao__progresso" role="status">
-            <span className="indicador-carregamento" aria-hidden="true" />
-            Verificando sessão…
-          </p>
+          <CarregamentoSobreposto mensagem="Verificando sessão…" />
 
         ) : (
 

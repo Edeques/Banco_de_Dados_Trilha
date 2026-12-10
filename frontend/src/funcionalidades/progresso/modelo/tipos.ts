@@ -4,6 +4,8 @@ export type SituacaoDisciplina = 'CURSADA' | 'CURSANDO' | 'A_CURSAR';
 
 export interface DisciplinaFluxo {
   id_item_matriz: number;
+  id_disciplina?: number;
+  ofertada?: boolean;
   codigo: string;
   nome: string;
   ementa: string | null;
@@ -38,4 +40,5 @@ export interface VisaoProgresso {
   disciplinas: DisciplinaFluxo[];
   resumo: ResumoProgresso;
   bloqueado_por_oferta: boolean;
+  oferta_encerramento?: string | null;
 }

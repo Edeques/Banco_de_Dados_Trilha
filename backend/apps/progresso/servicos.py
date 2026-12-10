@@ -20,9 +20,11 @@ class ItemForaDaMatrizAtiva(APIException):
 
 
 class VisaoProgresso:
-    def __init__(self, aluno, matriz, bloqueado):
+    def __init__(self, aluno, matriz, bloqueado, ofertadas=None, oferta_encerramento=None):
         self.matriz = matriz
         self.bloqueado = bloqueado
+        self.ofertadas = ofertadas or set()
+        self.oferta_encerramento = oferta_encerramento
         self.itens = list(
             MatrizDisciplina.objects.filter(id_matriz=matriz)
             .select_related('id_disciplina').order_by('semestre', 'id_disciplina__codigo', 'pk')
@@ -59,6 +61,8 @@ class VisaoProgresso:
             situacao = self.situacoes[item.pk]
             disciplinas.append({
                 'id_item_matriz': item.pk,
+                'id_disciplina': item.id_disciplina_id,
+                'ofertada': item.id_disciplina_id in self.ofertadas,
                 'codigo': item.id_disciplina.codigo,
                 'nome': item.id_disciplina.nome,
                 'ementa': item.id_disciplina.ementa,
@@ -80,7 +84,13 @@ class VisaoProgresso:
             'disciplinas': disciplinas,
             'resumo': resumo,
             'bloqueado_por_oferta': self.bloqueado,
+            'oferta_encerramento': self.oferta_encerramento.isoformat() if self.oferta_encerramento else None,
         }
+
+
+def _situacao_oferta(curso):
+    linhas = list(consultar_ofertas(curso)[0].values_list('data_encerramento', 'itemoferta__id_disciplina_id'))
+    return bool(linhas), {id_disciplina for _, id_disciplina in linhas if id_disciplina is not None}, linhas[0][0] if linhas else None
 
 
 def consultar_progresso(usuario):
@@ -89,15 +99,15 @@ def consultar_progresso(usuario):
         pk=usuario.pk,
         id_matriz_ativa__id_curso_id=usuario.id_curso_id,
     )
-    bloqueado = consultar_ofertas(usuario.id_curso_id)[0].exists()
-    return VisaoProgresso(aluno, aluno.id_matriz_ativa, bloqueado).representar()
+    bloqueado, ofertadas, prazo = _situacao_oferta(usuario.id_curso_id)
+    return VisaoProgresso(aluno, aluno.id_matriz_ativa, bloqueado, ofertadas, prazo).representar()
 
 
 @transaction.atomic
 def atualizar_progresso(usuario, id_item_matriz, *, situacao=None, optativa_selecionada=None):
     aluno = bloquear_aluno_do_curso(usuario)
-    bloqueado = consultar_ofertas(usuario.id_curso_id)[0].exists()
-    visao = VisaoProgresso(aluno, aluno.id_matriz_ativa, bloqueado)
+    bloqueado, ofertadas, prazo = _situacao_oferta(usuario.id_curso_id)
+    visao = VisaoProgresso(aluno, aluno.id_matriz_ativa, bloqueado, ofertadas, prazo)
     item = visao.por_id.get(id_item_matriz)
     if item is None:
         raise ItemForaDaMatrizAtiva()

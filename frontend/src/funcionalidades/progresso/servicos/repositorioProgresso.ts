@@ -16,6 +16,8 @@ interface EstadoProgresso {
 }
 
 const ROTA = '/me/progresso/';
+const INTERVALO_EVENTOS_RETORNO_MS = 250;
+type EventoRetorno = 'focus' | 'visibilitychange';
 const cache = new CacheConsultas<VisaoProgresso>({ validadeMs: 30_000, limite: 1 });
 const inicial: EstadoProgresso = {
   visao: null, consultando: false, escrevendo: false, requerConsulta: false,
@@ -24,6 +26,7 @@ const inicial: EstadoProgresso = {
 let estado = inicial;
 let contextoAtual = obterContextoAcademico();
 let consulta: Promise<void> | null = null;
+let ultimoRetorno: { evento: EventoRetorno; instante: number } | null = null;
 const ouvintes = new Set<() => void>();
 
 function atualizar(alteracoes: Partial<EstadoProgresso>) {
@@ -36,6 +39,7 @@ observarSessao(() => {
   if (contexto === contextoAtual) return;
   contextoAtual = contexto;
   consulta = null;
+  ultimoRetorno = null;
   cache.invalidar();
   atualizar(inicial);
 });
@@ -84,6 +88,7 @@ export function consultarProgresso(forcar = false): Promise<void> {
 
   const { contexto, matriz } = vinculo;
   if (forcar || estado.requerConsulta) cache.invalidar(contexto);
+  else if (cache.obter(contexto)) return Promise.resolve();
   atualizar({ consultando: true, erroConsulta: '' });
 
   const tarefa = cache.consultar(contexto, async signal => {
@@ -117,6 +122,24 @@ export function consultarProgresso(forcar = false): Promise<void> {
 
   consulta = tarefa;
   return tarefa;
+}
+
+export function registrarVisibilidadeOculta() {
+  ultimoRetorno = null;
+}
+
+export function revalidarProgressoAoVoltar(evento: EventoRetorno): Promise<void> {
+  if (!contextoAtual || estado.escrevendo) return Promise.resolve();
+  const instante = performance.now();
+  // O navegador pode entregar os dois eventos para a mesma volta à aba.
+  if (ultimoRetorno && ultimoRetorno.evento !== evento &&
+      instante - ultimoRetorno.instante < INTERVALO_EVENTOS_RETORNO_MS &&
+      !estado.erroConsulta && !estado.requerConsulta) {
+    ultimoRetorno = null;
+    return consulta ?? Promise.resolve();
+  }
+  ultimoRetorno = { evento, instante };
+  return consultarProgresso(true);
 }
 
 async function gravar<T>(rota: string, dados: object, confirmar: (resposta: T) => void) {
@@ -185,4 +208,17 @@ export function trocarMatrizAtiva(idAnterior: number, idNova: number) {
 
 export function limparErroEscrita() {
   if (!estado.requerConsulta && !estado.escrevendo) atualizar({ erroEscrita: '' });
+}
+
+/** A consulta da matrícula pode revelar uma publicação/cancelamento feito em outra sessão. */
+export function revalidarAposConsultaOferta(ids: number[], publicada: boolean, prazo: string | null) {
+  const contexto = obterContextoAcademico();
+  const visao = estado.visao;
+  if (!contexto || !visao) return;
+  const ofertadas = new Set(ids);
+  if (visao.bloqueado_por_oferta !== publicada || (visao.oferta_encerramento ?? null) !== prazo ||
+      visao.disciplinas.some(d => !!d.ofertada !== ofertadas.has(d.id_item_matriz))) {
+    // Não interromper uma requisição já em andamento nem modificar um snapshot confirmado.
+    cache.removerResultado(contexto);
+  }
 }

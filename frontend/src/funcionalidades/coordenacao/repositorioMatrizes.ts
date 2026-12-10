@@ -4,7 +4,8 @@ import {
   type MatrizDisciplinaApi,
 } from '../../dados/repositorioCatalogo';
 import { ErroApi, resultadoIncerto, type OpcoesApi } from '../../infraestrutura/api';
-import { requisitarAutenticado } from '../autenticacao/sessao';
+import { CacheConsultas } from '../../infraestrutura/cacheConsultas';
+import { observarSessao, obterEstadoSessao, obterIdentidadeSessao, requisitarAutenticado } from '../autenticacao/sessao';
 
 export type DadosMatriz = Pick<MatrizApi, 'titulo' | 'ano' | 'qtd_optativas_necessarias'>;
 export interface ModeloCriacaoMatriz {
@@ -61,13 +62,62 @@ export interface MatrizModelo extends DetalheMatriz {
 
 const BASE = '/matrizes/gestao/';
 
-export async function listarMatrizes(signal: AbortSignal) {
-  const resposta = await requisitarAutenticado<{ resultados: ResumoMatriz[] }>(BASE, { signal });
-  return resposta.resultados;
+// As ações exibidas podem mudar com publicações e alterações de outra sessão.
+const listas = new CacheConsultas<ResumoMatriz[]>({ validadeMs: 15_000, limite: 1 });
+const detalhes = new CacheConsultas<DetalheMatriz>({ validadeMs: 15_000, limite: 16 });
+
+function obterContextoGestao() {
+  const sessao = obterEstadoSessao();
+  if (sessao.situacao !== 'autenticado' || sessao.perfil.papel !== 'COORDENADOR') return;
+  const idCurso = sessao.perfil.id_curso;
+  return { idCurso, chave: `${obterIdentidadeSessao()}:${idCurso}` };
 }
 
-export function detalharMatriz(id: number, signal: AbortSignal) {
-  return requisitarAutenticado<DetalheMatriz>(`${BASE}${id}/`, { signal });
+let chaveAtual = obterContextoGestao()?.chave;
+observarSessao(() => {
+  const chave = obterContextoGestao()?.chave;
+  if (chave === chaveAtual) return;
+  chaveAtual = chave;
+  listas.invalidar();
+  detalhes.invalidar();
+});
+
+export function obterListaMatrizes(aceitarVencido = false) {
+  return chaveAtual === undefined ? undefined : listas.obter(chaveAtual, { aceitarVencido });
+}
+
+export function obterDetalheMatriz(id: number, aceitarVencido = false) {
+  return chaveAtual === undefined ? undefined : detalhes.obter(`${chaveAtual}:${id}`, { aceitarVencido });
+}
+
+export function listarMatrizes(signal: AbortSignal, { forcar = false } = {}) {
+  const contexto = obterContextoGestao();
+  async function carregar(sinal: AbortSignal) {
+    const { resultados } = await requisitarAutenticado<{ resultados: ResumoMatriz[] }>(BASE, { signal: sinal });
+    if (!Array.isArray(resultados) || (contexto && resultados.some(item => item?.id_curso !== contexto.idCurso))) {
+      throw new Error('O servidor retornou uma lista de matrizes inválida.');
+    }
+    return resultados;
+  }
+  return contexto ? listas.consultar(contexto.chave, carregar, signal, { forcar }) : carregar(signal);
+}
+
+export function detalharMatriz(id: number, signal: AbortSignal, { forcar = false } = {}) {
+  const contexto = obterContextoGestao();
+  const chave = contexto && `${contexto.chave}:${id}`;
+  async function carregar(sinal: AbortSignal) {
+    try {
+      const matriz = await requisitarAutenticado<DetalheMatriz>(`${BASE}${id}/`, { signal: sinal });
+      if (matriz?.id_matriz !== id || (contexto && matriz.id_curso !== contexto.idCurso)) {
+        throw new Error('O servidor retornou outra matriz.');
+      }
+      return matriz;
+    } catch (erro) {
+      if (chave && !sinal.aborted && erro instanceof ErroApi && erro.status === 404) detalhes.removerResultado(chave);
+      throw erro;
+    }
+  }
+  return chave ? detalhes.consultar(chave, carregar, signal, { forcar }) : carregar(signal);
 }
 
 export async function consultarModeloMatriz(idCurso: number, id: number, signal: AbortSignal) {
@@ -93,21 +143,55 @@ export { mensagemApi as mensagemMatrizes, resultadoIncerto } from '../../infraes
 async function gravar<T>(
   idCurso: number, rota: string, opcoes: OpcoesApi, idMatriz: number | undefined,
   confirmar: (resposta: unknown) => resposta is T,
+  aplicar: (chave: string, resposta: T) => void,
+  afetaOutrosDetalhes = false,
 ): Promise<T> {
+  const identidade = obterIdentidadeSessao();
+  const contexto = obterContextoGestao();
+  const chave = contexto?.idCurso === idCurso ? contexto.chave : undefined;
   try {
     const resposta = await requisitarAutenticado<unknown>(rota, opcoes);
+    if (identidade !== obterIdentidadeSessao()) throw new DOMException('A sessão foi alterada.', 'AbortError');
     if (!confirmar(resposta)) throw new Error('Resposta inesperada após gravação.');
     invalidarGestaoDeMatrizes(idCurso, idMatriz);
+    if (chave) {
+      if (afetaOutrosDetalhes) detalhes.expirar();
+      aplicar(chave, resposta);
+    }
     return resposta;
   } catch (erro) {
-    if (resultadoIncerto(erro) || (erro instanceof ErroApi && [404, 409].includes(erro.status))) {
+    if (identidade === obterIdentidadeSessao() &&
+        (resultadoIncerto(erro) || (erro instanceof ErroApi && [404, 409].includes(erro.status)))) {
       invalidarGestaoDeMatrizes(idCurso, idMatriz);
+      if (chave) {
+        // Uma oferta do curso também pode causar o conflito e alterar outras ações.
+        listas.expirar(chave);
+        detalhes.expirar();
+      }
     }
     throw erro;
   }
 }
 
-function gravarDetalhe(idCurso: number, rota: string, opcoes: OpcoesApi, idMatriz?: number) {
+function atualizarLista(chave: string, idMatriz: number, matriz?: ResumoMatriz) {
+  const lista = listas.obter(chave, { aceitarVencido: true });
+  if (!lista) {
+    listas.expirar(chave);
+    return;
+  }
+  const indice = lista.findIndex(item => item.id_matriz === idMatriz);
+  const atualizada = lista.slice();
+  if (indice !== -1) {
+    if (matriz) atualizada[indice] = matriz;
+    else atualizada.splice(indice, 1);
+  } else if (matriz) {
+    atualizada.unshift(matriz);
+  }
+  // A resposta confirma apenas uma matriz. O próximo GET confirma o conjunto e sua ordem.
+  listas.publicar(chave, atualizada, { revalidar: true });
+}
+
+function gravarDetalhe(idCurso: number, rota: string, opcoes: OpcoesApi, idMatriz?: number, afetaOutrosDetalhes = false) {
   return gravar(idCurso, rota, opcoes, idMatriz, (resposta): resposta is DetalheMatriz => {
     if (!resposta || typeof resposta !== 'object') return false;
     const matriz = resposta as Partial<DetalheMatriz>;
@@ -115,13 +199,17 @@ function gravarDetalhe(idCurso: number, rota: string, opcoes: OpcoesApi, idMatri
       && (idMatriz === undefined || matriz.id_matriz === idMatriz)
       && ['RASCUNHO', 'VIGENTE', 'ARQUIVADA'].some(status => status === matriz.status)
       && Array.isArray(matriz.disciplinas) && !!matriz.acoes;
-  });
+  }, (chave, matriz) => {
+    const { disciplinas, ...resumo } = matriz;
+    detalhes.publicar(`${chave}:${matriz.id_matriz}`, matriz);
+    atualizarLista(chave, matriz.id_matriz, resumo);
+  }, afetaOutrosDetalhes);
 }
 
 export function salvarMatriz(idCurso: number, dados: DadosCriacaoMatriz, id?: number) {
   return gravarDetalhe(
     idCurso, id === undefined ? BASE : `${BASE}${id}/`,
-    { metodo: id === undefined ? 'POST' : 'PATCH', dados }, id,
+    { metodo: id === undefined ? 'POST' : 'PATCH', dados }, id, id === undefined && 'id_matriz_origem' in dados,
   );
 }
 
@@ -131,19 +219,29 @@ export function alterarSituacao(idCurso: number, id: number, acao: 'vigencia' | 
 
 export function excluirMatriz(idCurso: number, id: number) {
   return gravar(idCurso, `${BASE}${id}/`, { metodo: 'DELETE' }, id,
-    (resposta): resposta is undefined => resposta === undefined);
+    (resposta): resposta is undefined => resposta === undefined,
+    chave => {
+      detalhes.invalidar(`${chave}:${id}`);
+      atualizarLista(chave, id);
+    }, true);
 }
 
 export function salvarDisciplina(idCurso: number, id: number, dados: DadosDisciplina, idItem?: number) {
   const rota = `${BASE}${id}/disciplinas/`;
   return gravarDetalhe(
     idCurso, idItem === undefined ? rota : `${rota}${idItem}/`,
-    { metodo: idItem === undefined ? 'POST' : 'PATCH', dados }, id,
+    { metodo: idItem === undefined ? 'POST' : 'PATCH', dados }, id, idItem === undefined,
   );
 }
 
 export function excluirDisciplina(idCurso: number, id: number, idItem: number) {
   return gravarDetalhe(
-    idCurso, `${BASE}${id}/disciplinas/${idItem}/`, { metodo: 'DELETE' }, id,
+    idCurso, `${BASE}${id}/disciplinas/${idItem}/`, { metodo: 'DELETE' }, id, true,
   );
+}
+
+/** Alterações de ofertas podem modificar todas as permissões de gestão do curso. */
+export function invalidarCacheGestaoMatrizes() {
+  listas.invalidar();
+  detalhes.invalidar();
 }

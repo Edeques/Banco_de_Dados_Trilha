@@ -15,6 +15,14 @@ class OfertaPublicada(APIException):
 def bloquear_curso(id_curso):
     """Serializa escritas acadêmicas e futuras publicações do curso."""
     Curso.objects.select_for_update(no_key=True).only('pk').get(pk=id_curso)
+    encerrar_vencidas(id_curso)
+
+
+def encerrar_vencidas(id_curso):
+    # Chamado dentro da transação, após obter a trava de curso.
+    return Oferta.objects.filter(
+        id_curso_id=id_curso, status='PUBLICADA', data_encerramento__lte=timezone.now(),
+    ).update(status='ENCERRADA')
 
 
 def consultar_ofertas(id_curso):

@@ -1,11 +1,52 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { avaliarCodigo, completarPreRequisitos, obterAcaoVigencia } from '../src/funcionalidades/coordenacao/regrasFormularios.ts';
+import {
+  agruparMatrizes, avaliarCodigo, completarPreRequisitos, mesmosRequisitos,
+  numerosDeFormularioIguais, obterAcaoExclusaoMatriz, obterAcaoVigencia,
+} from '../src/funcionalidades/coordenacao/regrasFormularios.ts';
 
 const existente = { id_disciplina: 41, codigo: 'BD01', nome: 'Banco de Dados', ementa: 'Ementa do catálogo' };
 const consulta = { revisao: 1, disciplina: existente };
 const rascunho = { status: 'RASCUNHO', titulo: 'Currículo 2026', acoes: { tornar_vigente: null } };
 
+test('agrupa matrizes sem alterar a lista e ordena ano e título dentro de cada grupo', () => {
+  const matriz = (id, status, ano, titulo) => Object.freeze({ id_matriz: id, status, ano, titulo });
+  const lista = Object.freeze([
+    matriz(1, 'RASCUNHO', 2025, 'Antiga'), matriz(2, 'ARQUIVADA', 2026, 'Arquivada'),
+    matriz(3, 'VIGENTE', 2026, 'Zeta'), matriz(4, 'VIGENTE', 2026, 'Alfa'),
+    matriz(5, 'VIGENTE', 2027, 'Recente'),
+  ]);
+  assert.deepEqual(agruparMatrizes(lista).map(grupo => [grupo.titulo, grupo.itens.map(item => item.id_matriz)]), [
+    ['Vigentes', [5, 4, 3]], ['Rascunhos', [1]], ['Arquivadas', [2]],
+  ]);
+  assert.deepEqual(agruparMatrizes([lista[0]]).map(grupo => grupo.titulo), ['Rascunhos']);
+  assert.deepEqual(agruparMatrizes([]), []);
+});
+
+test('distingue exclusão, proteção acadêmica, proteção de oferta e arquivamento impedido', () => {
+  const motivo = 'A matriz possui vínculos acadêmicos ou de oferta e precisa ser preservada.';
+  const matriz = { titulo: 'Matriz A', vinculos: { alunos: true, ofertas: false }, acoes: { excluir: motivo, arquivar: null } };
+  assert.deepEqual(obterAcaoExclusaoMatriz(matriz), {
+    titulo: 'Arquivar matriz',
+    mensagem: 'A matriz não pode ser excluída, pois possui vínculos acadêmicos. Deseja arquivar a matriz e manter os vínculos existentes?',
+    botao: 'Arquivar matriz',
+    destrutiva: false,
+  });
+  assert.match(obterAcaoExclusaoMatriz({ ...matriz, vinculos: { ofertas: true } }).mensagem, /acadêmicos ou de oferta/);
+  const bloqueada = { ...matriz, acoes: { excluir: 'Há uma oferta publicada neste curso.', arquivar: 'Impedida.' } };
+  assert.equal(obterAcaoExclusaoMatriz(bloqueada).botao, null);
+  assert.equal(obterAcaoExclusaoMatriz(bloqueada).mensagem, bloqueada.acoes.excluir);
+  const livre = { ...matriz, acoes: { excluir: null, arquivar: null } };
+  assert.equal(obterAcaoExclusaoMatriz(livre).mensagem, 'Excluir a matriz “Matriz A”. Tem certeza?');
+});
+
+test('compara números por valor e pré-requisitos como conjunto, preservando campos vazios', () => {
+  assert.equal(numerosDeFormularioIguais('002', '2'), true);
+  assert.equal(numerosDeFormularioIguais('', '0'), false);
+  assert.equal(numerosDeFormularioIguais('1.5', '1'), false);
+  assert.equal(mesmosRequisitos([29, 18], [18, 29]), true);
+  assert.equal(mesmosRequisitos([14, 29], [18, 29]), false);
+});
 test('preenche os dados de catálogo só após confirmar a disciplina encontrada', () => {
   assert.deepEqual(avaliarCodigo(consulta, 1, undefined, []), { tipo: 'confirmar', disciplina: existente });
   assert.deepEqual(avaliarCodigo(consulta, 1, { revisao: 1, id: 41 }, []), {

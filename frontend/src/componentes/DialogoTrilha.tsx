@@ -66,6 +66,7 @@ export function DialogoTrilha({
           {titulo}
         </h2>
 
+
       </header>
 
       <div className="dialogo-trilha__conteudo">

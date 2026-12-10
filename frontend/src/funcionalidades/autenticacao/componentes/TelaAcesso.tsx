@@ -11,6 +11,8 @@ import {
 
 import { BotaoAcesso } from './BotaoAcesso';
 import { AvisoAcesso } from './AvisoAcesso';
+import { NotificacaoTemporaria } from '../../../componentes/NotificacaoTemporaria';
+import { CarregamentoSobreposto } from '../../../componentes/CarregamentoSobreposto';
 
 import { TelaCadastro } from './TelaCadastro';
 
@@ -66,12 +68,7 @@ export function TelaAcesso({
     useState<CampoInvalido>(null);
 
 
-  function mostrarAviso(
-    mensagem: string,
-    ehSucesso = false
-  ) {
-
-    definirSucesso(ehSucesso);
+  function mostrarAviso(mensagem: string) {
 
     definirFeedback(mensagem);
 
@@ -111,10 +108,7 @@ export function TelaAcesso({
 
     definirAba('entrar');
 
-    mostrarAviso(
-      'Conta criada com sucesso. Entre para continuar.',
-      true
-    );
+    definirSucesso(true);
   }
 
 
@@ -148,7 +142,6 @@ export function TelaAcesso({
     const senha = campoSenha.value;
 
     definirFeedback('');
-    definirSucesso(false);
     definirCampoInvalido(null);
 
 
@@ -261,6 +254,8 @@ export function TelaAcesso({
             onSubmit={enviar}
             noValidate
             data-enviando={ocupado || undefined}
+            aria-busy={ocupado}
+            inert={ocupado}
           >
 
             <CampoFlutuante
@@ -273,7 +268,6 @@ export function TelaAcesso({
               spellCheck={false}
               maxLength={254}
               defaultValue={emailInicial}
-              disabled={ocupado}
               aria-invalid={campoInvalido === 'email'}
               onInput={() => {
                 if (campoInvalido === 'email') {
@@ -291,7 +285,6 @@ export function TelaAcesso({
               autoComplete="current-password"
               defaultValue=""
               autoFocus={Boolean(emailInicial)}
-              disabled={ocupado}
               aria-invalid={campoInvalido === 'senha'}
               onInput={() => {
                 if (campoInvalido === 'senha') {
@@ -303,13 +296,12 @@ export function TelaAcesso({
 
             <AvisoAcesso
               mensagem={feedback}
-              sucesso={sucesso}
               versao={versaoAviso}
             />
 
             <BotaoAcesso
               type="submit"
-              mensagemCarregamento={ocupado ? 'Entrando…' : undefined}
+              disabled={ocupado}
             >
               Entrar
             </BotaoAcesso>
@@ -332,6 +324,11 @@ export function TelaAcesso({
         )}
 
       </section>
+
+      {sucesso && aba === 'entrar' && (
+        <NotificacaoTemporaria mensagem="Conta criada com sucesso. Entre para continuar." />
+      )}
+      {ocupado && <CarregamentoSobreposto mensagem="Entrando no Trilha…" />}
 
     </main>
   );

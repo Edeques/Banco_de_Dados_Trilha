@@ -1,41 +1,24 @@
-import {
-  useEffect,
-  useState,
-} from 'react';
-
+import { CarregamentoSobreposto } from '../../../componentes/CarregamentoSobreposto';
+import { CirculosCarregamento } from '../../../componentes/CirculosCarregamento';
 import {
   Botao,
 } from '../../../componentes/Botao';
 
-import {
-  consultarMatrizesDoUsuario,
-  type MatrizApi,
-} from '../../../dados/repositorioCatalogo';
-
 import type {
-  PerfilUsuario,
+  PerfilAluno,
 } from '../../autenticacao/tipos';
 
-import {
-  IndicadoresMatrizes,
-} from './IndicadoresMatrizes';
-import { useProgresso } from '../../fluxograma/servicos/useProgresso';
+import { useProgresso } from '../../progresso/servicos/useProgresso';
 import { MatrizAtivaPerfil } from './MatrizAtivaPerfil';
 import { ResumoAcademico } from './ResumoAcademico';
 
 
 interface PropriedadesTelaPerfil {
-  perfil: PerfilUsuario;
+  perfil: PerfilAluno;
   nomeCurso: string;
   erroCurso: boolean;
   aoTentarCursoNovamente: () => void;
 }
-
-
-type EstadoMatrizes =
-  | { situacao: 'carregando' }
-  | { situacao: 'sucesso'; dados: MatrizApi[] }
-  | { situacao: 'erro' };
 
 
 export function TelaPerfil({
@@ -45,66 +28,7 @@ export function TelaPerfil({
   aoTentarCursoNovamente,
 }: PropriedadesTelaPerfil) {
 
-  const [matrizes, definirMatrizes] =
-    useState<EstadoMatrizes>({
-      situacao: 'carregando',
-    });
-
-  const [tentativa, definirTentativa] =
-    useState(0);
-
-  const ehAluno = perfil.papel === 'ALUNO';
   const progresso = useProgresso();
-
-
-  // Consultar matrizes do usuário autenticado
-
-  useEffect(() => {
-
-    if (ehAluno) return;
-
-    const controlador = new AbortController();
-
-    definirMatrizes({
-      situacao: 'carregando',
-    });
-
-    consultarMatrizesDoUsuario(
-      perfil.id_curso,
-      controlador.signal
-    )
-      .then(dados => {
-
-        if (!controlador.signal.aborted) {
-          definirMatrizes({
-            situacao: 'sucesso',
-            dados,
-          });
-        }
-      })
-      .catch(() => {
-
-        if (!controlador.signal.aborted) {
-          definirMatrizes({
-            situacao: 'erro',
-          });
-        }
-      });
-
-    return () => controlador.abort();
-
-  }, [ehAluno, perfil.id_curso, tentativa]);
-
-
-  function tentarMatrizesNovamente() {
-
-    definirMatrizes({
-      situacao: 'carregando',
-    });
-
-    definirTentativa(atual => atual + 1);
-  }
-
 
   const nomeCursoExibido = nomeCurso.replace(
     /\s*[—–-]\s*UECE\s*$/i,
@@ -115,6 +39,7 @@ export function TelaPerfil({
   return (
     <section
       className="tela-perfil"
+      data-escrevendo={progresso.escrevendo || undefined}
       aria-labelledby="titulo-perfil"
     >
 
@@ -173,7 +98,7 @@ export function TelaPerfil({
 
           <h2 id="titulo-cracha">
 
-            {perfil.nome}
+            Aluno
 
           </h2>
 
@@ -183,7 +108,7 @@ export function TelaPerfil({
               erroCurso
                 ? <span role="alert">Não foi possível carregar o curso.</span>
                 : <span className="perfil-carregamento" role="status">
-                    <span className="indicador-carregamento" aria-hidden="true" />
+                    <CirculosCarregamento localizado />
                     Carregando curso…
                   </span>
             )}
@@ -212,9 +137,9 @@ export function TelaPerfil({
 
             <div className="perfil-cracha__linha">
 
-              <dt>Papel</dt>
+              <dt>Nome</dt>
 
-              <dd>{ehAluno ? 'Aluno' : 'Coordenador'}</dd>
+              <dd>{perfil.nome}</dd>
 
             </div>
 
@@ -227,82 +152,16 @@ export function TelaPerfil({
             </div>
 
 
-            {ehAluno && <MatrizAtivaPerfil key={perfil.id_matriz_ativa} estado={progresso} />}
+            <MatrizAtivaPerfil key={perfil.id_matriz_ativa} estado={progresso} />
 
           </dl>
-
-
-          {/* Resumo da coordenação */}
-
-          {!ehAluno && (
-
-            <section
-              className="perfil-cracha__resumo"
-              aria-labelledby="titulo-resumo-matrizes"
-            >
-
-              <h3 id="titulo-resumo-matrizes">
-                Matrizes
-              </h3>
-
-              {matrizes.situacao === 'carregando' && (
-
-                <p
-                  className="perfil-cracha__estado"
-                  role="status"
-                >
-                  <span className="perfil-carregamento">
-                    <span className="indicador-carregamento" aria-hidden="true" />
-                    Carregando matrizes…
-                  </span>
-                </p>
-
-              )}
-
-              {matrizes.situacao === 'erro' && (
-
-                <p
-                  className="perfil-cracha__estado"
-                  role="alert"
-                >
-                  Não foi possível carregar as matrizes.
-                </p>
-
-              )}
-
-              {matrizes.situacao === 'sucesso' && (
-
-                <IndicadoresMatrizes
-                  matrizes={matrizes.dados}
-                />
-
-              )}
-
-            </section>
-
-          )}
-
-
-          {/* Recuperação de falhas de consulta */}
-
-          {matrizes.situacao === 'erro' && (
-
-            <Botao
-              variante="secundario"
-              className="perfil-cracha__tentar-novamente"
-              onClick={tentarMatrizesNovamente}
-            >
-              Tentar novamente
-            </Botao>
-
-          )}
-
         </div>
 
-        {ehAluno && progresso.visao && <ResumoAcademico resumo={progresso.visao.resumo} />}
+        {progresso.visao && <ResumoAcademico resumo={progresso.visao.resumo} />}
 
       </article>
 
+      {(progresso.escrevendo || (progresso.consultando && (!progresso.visao || progresso.requerConsulta))) && <CarregamentoSobreposto mensagem={progresso.escrevendo ? 'Salvando progresso…' : 'Carregando progresso…'} />}
     </section>
   );
 }

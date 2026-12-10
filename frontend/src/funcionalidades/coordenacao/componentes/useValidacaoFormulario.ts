@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 export const INTEIRO_MAXIMO = 2147483647;
 
-export function useValidacaoFormulario() {
+export function useValidacaoFormulario(mensagensNumericas?: Readonly<Record<string, string>>) {
   const [erro, definirErro] = useState<{ id: string; mensagem: string }>();
 
   function validar(formulario: HTMLFormElement) {
@@ -12,7 +12,7 @@ export function useValidacaoFormulario() {
       const { validity } = campo;
       let mensagem = '';
       if (validity.badInput || validity.stepMismatch || validity.rangeUnderflow || validity.rangeOverflow) {
-        mensagem = `${rotulo} deve ser um número inteiro entre ${campo.min} e ${campo.max}.`;
+        mensagem = mensagensNumericas?.[campo.id] ?? `${rotulo} deve ser um número inteiro entre ${campo.min} e ${campo.max}.`;
       } else if (validity.tooLong || (campo.maxLength >= 0 && campo.value.length > campo.maxLength)) {
         mensagem = `${rotulo} deve ter até ${campo.maxLength} caracteres.`;
       } else if (!campo.value.trim()) {
