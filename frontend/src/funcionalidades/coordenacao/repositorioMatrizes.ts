@@ -239,3 +239,9 @@ export function excluirDisciplina(idCurso: number, id: number, idItem: number) {
     idCurso, `${BASE}${id}/disciplinas/${idItem}/`, { metodo: 'DELETE' }, id, true,
   );
 }
+
+/** Alterações de ofertas podem modificar todas as permissões de gestão do curso. */
+export function invalidarCacheGestaoMatrizes() {
+  listas.invalidar();
+  detalhes.invalidar();
+}

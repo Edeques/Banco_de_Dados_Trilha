@@ -3,7 +3,7 @@ import { Botao } from '../../../componentes/Botao';
 import { BotaoVoltar } from '../../../componentes/BotaoVoltar';
 import { CarregamentoSobreposto } from '../../../componentes/CarregamentoSobreposto';
 import { NotificacaoTemporaria } from '../../../componentes/NotificacaoTemporaria';
-import { PainelFuncionalidadePendente } from '../../../app/componentes/PainelFuncionalidadePendente';
+import { TelaOfertas } from '../../ofertas/componentes/TelaOfertas';
 import { DialogoTrilha } from '../../../componentes/DialogoTrilha';
 import { ErroApi } from '../../../infraestrutura/api';
 import { AvisoAcesso } from '../../autenticacao/componentes/AvisoAcesso';
@@ -255,6 +255,8 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
     destrutiva: true,
   } : null;
 
+  if (tela.tipo === 'ofertas') return <TelaOfertas aoVoltar={() => consultar(undefined, true)} />;
+
   return (
     <section className="coordenacao" data-escrevendo={ocupado || undefined} aria-labelledby="coord-titulo">
       {tela.tipo !== 'lista' && <div>
@@ -265,7 +267,7 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
         <h1 className="titulo-pagina" id="coord-titulo" ref={titulo} tabIndex={-1}>
           {tela.tipo === 'lista' ? 'Matrizes'
             : tela.tipo === 'criacao' ? 'Nova matriz curricular'
-            : tela.tipo === 'ofertas' ? 'Ofertas' : matriz?.titulo ?? 'Matriz curricular'}
+            : matriz?.titulo ?? 'Matriz curricular'}
         </h1>
         {tela.tipo === 'lista' && <div className="coord-cabecalho-acoes">
           <Botao variante="secundario" className="coord-ofertas" disabled={ocupado || recuperar} onClick={() => {
@@ -303,8 +305,6 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
         bloquearAbertura={ocupado || bloqueado}
         aoPedirVigencia={pedirVigencia}
         aoPedirExclusao={pedirExclusaoMatriz} />}
-
-      {tela.tipo === 'ofertas' && <PainelFuncionalidadePendente />}
 
       {tela.tipo === 'criacao' && <section className="painel-trilha coord-dados-matriz" aria-label="Dados da nova matriz">
         <div className="painel-trilha__conteudo">

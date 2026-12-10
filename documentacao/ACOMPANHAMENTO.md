@@ -340,6 +340,14 @@ As histórias US-10, US-05, US-11, US-12 e US-13 serão retomadas após a revis�
 - Cartões de escolha de optativas compactados (mínimo 150 px de altura, grade com mínimo 195 px por coluna); coluna de optativas escolhidas reduzida para 174 px, mantendo altura dos cartões do mapa. Contador mostra escolhidas e necessárias, com barra de seleção conforme o protótipo, não de conclusão acadêmica. Os cálculos do progresso no Perfil não foram alterados.
 - TypeScript, 73 testes frontend no Node 22 com flags experimentais equivalentes, nove CSS e sintaxe do roteiro passaram na cópia isolada. Build novamente bloqueado pelo Rollup Linux ausente no ZIP Windows; roteiro atualizado para os novos controles e contador, ainda não executado. Sem alteração de backend, regras acadêmicas, cache ou contratos; sem acesso ao banco ou credenciais. Validação visual e PostgreSQL isolado permanecem pendentes.
 
+## US-05, US-11 e US-12 — Módulo de matrícula (implementação em revisão)
+
+Incremento único após a apresentação. Decisões aprovadas: excluir fisicamente rascunhos, preservar histórico de publicadas, não adicionar motivos/datas de cancelamento ou última alteração, manter somente detalhe visual de oferta nos cartões do Fluxograma (modal sem horários), consultar horários e filtrar manhã/tarde na aba Matrícula. Sem seleção provisória, detecção de conflitos ou alternativas de matrícula. US-10 e US-13 permanecem fora do escopo.
+
+Implementação utiliza as três tabelas existentes, API `/api/v1/ofertas/`, trava do curso, transações e autorização por curso/papel. Prazo civil em Fortaleza, encerramento efetivo e persistência sob trava, publicação única, consulta restrita à matriz ativa (inclui optativas não selecionadas), revalidação de cache e interfaces integradas. Detalhes do contrato e validações planejadas: `documentacao/IMPLEMENTACAO_US05_US11_US12.md`.
+
+Somente verificações estáticas nesta entrega: TypeScript, sintaxe Python/JS/CSS. Testes de integração, concorrência PostgreSQL isolado, build e validação de interface ainda pendentes; não há aceite final. Não houve migração, conexão ao banco de demonstração ou alteração de credenciais. A apresentação bem-sucedida foi informada pelo responsável; não é considerada evidência de execução das novas histórias.
+
 ## Ferramentas de desenvolvimento
 
 ChatGPT: planejamento, requisitos, arquitetura e revisão.

@@ -209,3 +209,16 @@ export function trocarMatrizAtiva(idAnterior: number, idNova: number) {
 export function limparErroEscrita() {
   if (!estado.requerConsulta && !estado.escrevendo) atualizar({ erroEscrita: '' });
 }
+
+/** A consulta da matrícula pode revelar uma publicação/cancelamento feito em outra sessão. */
+export function revalidarAposConsultaOferta(ids: number[], publicada: boolean, prazo: string | null) {
+  const contexto = obterContextoAcademico();
+  const visao = estado.visao;
+  if (!contexto || !visao) return;
+  const ofertadas = new Set(ids);
+  if (visao.bloqueado_por_oferta !== publicada || (visao.oferta_encerramento ?? null) !== prazo ||
+      visao.disciplinas.some(d => !!d.ofertada !== ofertadas.has(d.id_item_matriz))) {
+    // Não interromper uma requisição já em andamento nem modificar um snapshot confirmado.
+    cache.removerResultado(contexto);
+  }
+}

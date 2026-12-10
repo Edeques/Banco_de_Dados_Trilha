@@ -43,10 +43,11 @@ export function EscolhaOptativas({
             const selecionada = disciplina.optativa_selecionada;
             const emProgresso = disciplina.situacao !== 'A_CURSAR';
             return (
-              <article className="fluxo-optativa" data-selecionada={selecionada} key={disciplina.id_item_matriz}>
+              <article className="fluxo-optativa" data-selecionada={selecionada} data-ofertada={disciplina.ofertada || undefined} key={disciplina.id_item_matriz}>
                 <label className="fluxo-optativa__interior" data-indisponivel={indisponivel || emProgresso}>
                   <span className="fluxo-cartao__meta"><strong>{disciplina.codigo}</strong>{disciplina.creditos} cr</span>
                   <strong className="fluxo-cartao__nome">{disciplina.nome}</strong>
+                  {disciplina.ofertada && <span className="fluxo-ofertada"><i aria-hidden="true">●</i> Ofertada</span>}
                   <span className="fluxo-optativa__requisitos">
                     <strong>Pré-requisitos</strong>
                     {disciplina.pre_requisitos.length > 0 ? (

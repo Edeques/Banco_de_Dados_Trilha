@@ -17,6 +17,7 @@ let papel = 'ALUNO';
 let matrizAtiva = 10;
 let mudancas = 0;
 let bloqueado = false;
+let ofertaSimulada = null;
 const historico = { 10: {}, 11: {} };
 const matrizes = [
   { id_matriz: 10, id_curso: 1, titulo: 'Currículo 2026', status: 'ARQUIVADA', ano: 2026, qtd_optativas_necessarias: 1 },
@@ -94,7 +95,7 @@ function progresso() {
     const { situacao = 'A_CURSAR', optativa_selecionada = false } = historico[matrizAtiva][id] ?? {};
     const pendentes = reqs.filter(req => historico[matrizAtiva][req]?.situacao !== 'CURSADA');
     return {
-      id_item_matriz:id, codigo, nome, semestre, tipo, ementa:'Ementa para teste.',
+      id_item_matriz:id, id_disciplina:id, ofertada: !!ofertaSimulada?.disciplinas.some(d => d.id_disciplina === id), codigo, nome, semestre, tipo, ementa:'Ementa para teste.',
       creditos:4, horas:id === 101 ? 0 : 60, min_creditos:0, pre_requisitos:reqs, pre_requisitos_pendentes:pendentes,
       creditos_para_requisitos:0, requisitos_atendidos:!pendentes.length, inconsistente:false, situacao, optativa_selecionada,
     };
@@ -238,6 +239,11 @@ const servidor = createServer(async (req, res) => {
         return res.destroy();
       }
       return json({ ...resumo, disciplinas }, 201);
+    }
+    case '/api/v1/ofertas/': {
+      if (papel === 'ALUNO') return json({ resultados: ofertaSimulada && ofertaSimulada.status === 'PUBLICADA' ? [{ ...ofertaSimulada, id_matriz_ativa: matrizAtiva,
+        disciplinas: ofertaSimulada.disciplinas.flatMap(d => { const p = progresso().disciplinas.find(i => i.id_item_matriz === d.id_disciplina); return p ? [{ ...d, id_item_matriz: p.id_item_matriz, situacao: p.situacao, requisitos_atendidos: p.requisitos_atendidos, tipo: p.tipo, creditos: p.creditos, semestre: p.semestre }] : []; }) }] : [] });
+      return json({ resultados: ofertaSimulada ? [ofertaSimulada] : [] });
     }
     case '/api/v1/me/planejamentos/': return json({ resultados:[] });
     case '/api/v1/me/progresso/': return json(progresso());
@@ -585,16 +591,44 @@ try {
   );
   const requisicoesAntesDasAbas = requisicoesAluno.length;
   await clique('Matrícula', navegacaoAluno);
-  await aguardar(`${g('#titulo-funcionalidade')}.textContent.trim() === 'Matrícula'`);
-  const painelPendente = 'main section[aria-labelledby="titulo-funcionalidade"] .painel-trilha';
-  const painelMatricula = await js(`${g(painelPendente)}.outerHTML`);
-  assert.match(painelMatricula, /Esta funcionalidade está em desenvolvimento\./);
+  await aguardar(`${g('#titulo-matricula')}.textContent.trim() === 'Matrícula' && ${g('.matricula-vazio')}`);
+  assert.match(await js(`${g('.matricula-vazio')}.textContent`), /Nenhum período de matrícula aberto/);
+  assert.deepEqual(requisicoesAluno.slice(requisicoesAntesDasAbas), [{ metodo: 'GET', caminho: '/api/v1/ofertas/' }]);
+  const requisicoesAntesPlanejar = requisicoesAluno.length;
   await clique('Planejar', navegacaoAluno);
   await aguardar(`${g('#titulo-funcionalidade')}.textContent.trim() === 'Planejar'`);
-  assert.equal(await js(`${g(painelPendente)}.outerHTML`), painelMatricula);
+  const painelPendente = 'main section[aria-labelledby="titulo-funcionalidade"] .painel-trilha';
+  assert.match(await js(`${g(painelPendente)}.textContent`), /Esta funcionalidade está em desenvolvimento\./);
   assert.equal(await js(`!!${g('.tela-planejamentos')}`), false);
   await aguardar(`${g('nav button[aria-current="page"]')}.textContent.trim() === 'Planejar'`);
-  assert.deepEqual(requisicoesAluno.slice(requisicoesAntesDasAbas), []);
+  assert.deepEqual(requisicoesAluno.slice(requisicoesAntesPlanejar), []);
+  // Uma oferta do curso contém itens da matriz atual e um de outra matriz.
+  ofertaSimulada = { id_oferta: 99, id_curso: 1, semestre_letivo: '2027.1', status: 'PUBLICADA',
+    data_publicacao: new Date().toISOString(), data_encerramento: new Date(Date.now() + 86400000).toISOString(), dia_encerramento: '2027-01-20', revisao: 'simulada',
+    disciplinas: [ [101, 'ALG01', 'Algoritmos', '08:00', '10:00'], [104, 'OPT01', 'Robótica', '14:00', '16:00'], [111, 'NOV01', 'Outra matriz', '08:00', '10:00'] ]
+      .map(([id, codigo, nome, horario_inicio, horario_fim]) => ({ id_item_oferta: id + 200, id_disciplina: id, codigo, nome,
+        encontros: [{ id_encontro: id + 300, dia_semana: 1, horario_inicio, horario_fim }] })) };
+  bloqueado = true;
+  await clique('Matrícula', navegacaoAluno);
+  await aguardar(`document.querySelectorAll('.matricula-cartao').length === 2`);
+  assert.match(await js(`${g('.matricula-grade')}.textContent`), /Robótica/);
+  assert.doesNotMatch(await js(`${g('.matricula-grade')}.textContent`), /Outra matriz/);
+  await cliqueReal('#matricula-turno');
+  await clique('Manhã', '.seletor-opcoes__opcao');
+  await aguardar(`document.querySelectorAll('.matricula-cartao').length === 1 && ${g('.matricula-grade')}.textContent.includes('Algoritmos')`);
+  await cliqueReal('#matricula-turno');
+  await clique('Tarde', '.seletor-opcoes__opcao');
+  await aguardar(`document.querySelectorAll('.matricula-cartao').length === 1 && ${g('.matricula-grade')}.textContent.includes('Robótica')`);
+  await cliqueReal('#matricula-turno');
+  await clique('Todos os turnos', '.seletor-opcoes__opcao');
+  await aguardar(`document.querySelectorAll('.matricula-cartao').length === 2`);
+  await clique('Fluxograma', navegacaoAluno);
+  await aguardar(`${g('[data-disciplina-id="101"] .fluxo-ofertada')} && !${g('[data-disciplina-id="102"] .fluxo-ofertada')}`);
+  ofertaSimulada = null;
+  bloqueado = false;
+  await clique('Matrícula', navegacaoAluno);
+  await aguardar(g('.matricula-vazio'));
+  console.log('Oferta da matriz ativa, optativa não selecionada, filtros de turno e marca visual no fluxograma');
   await clique('Perfil', navegacaoAluno);
   await aguardar(`${g('#titulo-cracha')}.textContent.trim() === 'Aluno'`);
   assert.match(await js(`${g('.perfil-cracha__dados')}.textContent`), /Nome\s*Aluna de teste/);
@@ -622,7 +656,7 @@ try {
   await aguardar(`${g(detalhesProgresso)}.getAttribute('aria-hidden') === 'false'`);
   await pressionarTecla('Escape', 27);
   await aguardar(`${g(detalhesProgresso)}.getAttribute('aria-hidden') === 'true'`);
-  console.log('Quatro abas, painel compartilhado em Matrícula e Planejar, zero consultas nas abas pendentes e nome informativo');
+  console.log('Quatro abas, Matrícula ativa sem oferta, Planejar pendente sem consultas e nome informativo');
 
   await selecionarMatriz();
   await clique('Cancelar', 'dialog button');
@@ -809,7 +843,7 @@ try {
   console.log('Grupos ordenados, vigência permitida e impedida, exclusão, arquivamento e dados de matriz para consulta');
 
   await clique('Ofertas de matrícula');
-  await aguardar(`${g('#coord-titulo')}.textContent === 'Ofertas'`);
+  await aguardar(`${g('#titulo-ofertas')}.textContent === 'Ofertas' && ${g('.oferta-vazio')}`);
   await voltarMatrizes();
   await aguardar(`! ${g('.coord-criar')}.disabled`);
   await clique('+ Nova matriz');

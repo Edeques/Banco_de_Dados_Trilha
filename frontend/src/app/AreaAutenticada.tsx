@@ -24,6 +24,7 @@ import {
 } from '../funcionalidades/perfil/componentes/TelaPerfil';
 
 import { TelaCoordenacao } from '../funcionalidades/coordenacao/componentes/TelaCoordenacao';
+import { TelaMatricula } from '../funcionalidades/matricula/componentes/TelaMatricula';
 import { TelaFluxograma } from '../funcionalidades/fluxograma/componentes/TelaFluxograma';
 import { PainelFuncionalidadePendente } from './componentes/PainelFuncionalidadePendente';
 import { obterIdentidadeSessao } from '../funcionalidades/autenticacao/sessao';
@@ -159,6 +160,8 @@ export function AreaAutenticada({
 
         ) : pagina === 'fluxograma' ? (
             <TelaFluxograma key={perfil.id_matriz_ativa} />
+        ) : pagina === 'matricula' ? (
+            <TelaMatricula key={perfil.id_matriz_ativa} />
         ) : (
 
             <section
