@@ -24,6 +24,7 @@ import {
 
 import { TelaCoordenacao } from '../funcionalidades/coordenacao/componentes/TelaCoordenacao';
 import { TelaFluxograma } from '../funcionalidades/fluxograma/componentes/TelaFluxograma';
+import { TelaPlanejamentos } from '../funcionalidades/planejamentos/componentes/TelaPlanejamentos';
 import { PainelFuncionalidadePendente } from './componentes/PainelFuncionalidadePendente';
 import { obterIdentidadeSessao } from '../funcionalidades/autenticacao/sessao';
 
@@ -158,6 +159,14 @@ export function AreaAutenticada({
 
         ) : pagina === 'fluxograma' ? (
             <TelaFluxograma key={perfil.id_matriz_ativa} />
+
+        ) : pagina === 'planejamentos' ? (
+
+            <TelaPlanejamentos
+              key={`${obterIdentidadeSessao()}:${perfil.id_matriz_ativa}`}
+              perfil={perfil}
+            />
+
         ) : (
 
             <section
