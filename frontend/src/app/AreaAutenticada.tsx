@@ -1,3 +1,4 @@
+
 import {
   useEffect,
   useState,
@@ -26,6 +27,7 @@ import {
 import { TelaCoordenacao } from '../funcionalidades/coordenacao/componentes/TelaCoordenacao';
 import { TelaMatricula } from '../funcionalidades/matricula/componentes/TelaMatricula';
 import { TelaFluxograma } from '../funcionalidades/fluxograma/componentes/TelaFluxograma';
+import { TelaPlanejamentos } from '../funcionalidades/planejamentos/componentes/TelaPlanejamentos';
 import { PainelFuncionalidadePendente } from './componentes/PainelFuncionalidadePendente';
 import { obterIdentidadeSessao } from '../funcionalidades/autenticacao/sessao';
 
@@ -145,39 +147,53 @@ export function AreaAutenticada({
 
         {perfil.papel === 'COORDENADOR' ? (
 
-            <TelaCoordenacao key={obterIdentidadeSessao()} idCurso={perfil.id_curso} />
+          <TelaCoordenacao
+            key={obterIdentidadeSessao()}
+            idCurso={perfil.id_curso}
+          />
 
         ) : pagina === 'perfil' ? (
 
-            <TelaPerfil
+          <TelaPerfil
             perfil={perfil}
             nomeCurso={nomeCurso}
             erroCurso={erroCurso}
             aoTentarCursoNovamente={
-                tentarCursoNovamente
+              tentarCursoNovamente
             }
-            />
+          />
 
         ) : pagina === 'fluxograma' ? (
-            <TelaFluxograma key={perfil.id_matriz_ativa} />
+
+          <TelaFluxograma key={perfil.id_matriz_ativa} />
+
+        ) : pagina === 'planejamentos' ? (
+
+          <TelaPlanejamentos
+            key={`${obterIdentidadeSessao()}:${perfil.id_matriz_ativa}`}
+            perfil={perfil}
+          />
+
         ) : pagina === 'matricula' ? (
-            <TelaMatricula key={perfil.id_matriz_ativa} />
+
+          <TelaMatricula key={perfil.id_matriz_ativa} />
+
         ) : (
 
-            <section
+          <section
             aria-labelledby="titulo-funcionalidade"
-            >
+          >
 
             <h1
-                id="titulo-funcionalidade"
-                className="titulo-pagina"
+              id="titulo-funcionalidade"
+              className="titulo-pagina"
             >
-                {tituloPagina}
+              {tituloPagina}
             </h1>
 
             <PainelFuncionalidadePendente />
 
-            </section>
+          </section>
 
         )}
 
