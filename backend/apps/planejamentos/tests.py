@@ -6,14 +6,23 @@ from rest_framework.test import APIClient, APITestCase
 
 from apps.cursos.models import Curso
 from apps.disciplinas.models import Disciplina
-from apps.matrizes.models import Matriz, MatrizDisciplina
+from apps.matrizes.models import Matriz, MatrizDisciplina, PreRequisito
+from apps.progresso.models import Progresso, Situacao
 from apps.usuarios.models import Aluno, Coordenador, Usuario
 from apps.usuarios.servicos import obter_papel
 
 from .models import ItemPlanejamento, Planejamento, SemestrePlanejamento
-from .serializers import SemestrePlanejamentoSerializer
-from .servicos import listar_planejamentos, obter_planejamento, reordenar_itens_semestre
+from .serializers import (
+    SemestrePlanejamentoSerializer,
+    DetalhePlanejamentoSerializer,
+)
 
+from .servicos import (
+    listar_planejamentos,
+    obter_planejamento,
+    obter_detalhe_planejamento,
+    reordenar_itens_semestre,
+)
 
 class EscopoPlanejamentosTest(SimpleTestCase):
     def test_listagem_compara_matriz_do_plano_com_vinculo_atual_no_banco(self):
@@ -250,3 +259,385 @@ class EscritasPlanejamentoTest(APITestCase):
         self.assertEqual(criar(self.outra_matriz).status_code, 400)
         Aluno.objects.filter(pk=self.usuario.pk).update(id_matriz_ativa=self.outra_matriz)
         self.assertEqual(criar(self.outra_matriz).status_code, 201)
+
+
+
+    # CT-17
+    def test_detalhe_retorna_simulacao_academica(self):
+        resposta = self.client.get(self.rota)
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertIn('simulacao', resposta.data)
+
+        simulacao = resposta.data['simulacao']
+
+        self.assertEqual(simulacao['creditos_reais_concluidos'], 0)
+        self.assertEqual(simulacao['creditos_projetados'], 0)
+        self.assertFalse(simulacao['possui_pendencias'])
+        self.assertFalse(simulacao['curriculo_concluido'])
+        self.assertIsNone(simulacao['semestre_conclusao'])
+        self.assertEqual(len(simulacao['semestres']), 2)
+
+    # CT-18
+    def test_inclusao_com_pre_requisito_pendente_gera_aviso(self):
+        requisito, dependente = self.curriculo[:2]
+
+        PreRequisito.objects.create(
+            id_item_dependente=dependente,
+            id_item_requisito=requisito,
+        )
+
+        resposta = self.adicionar(dependente)
+
+        self.assertEqual(resposta.status_code, 201)
+
+        detalhe = self.conferir_detalhe(resposta)
+        simulacao = detalhe['simulacao']
+        disciplina = simulacao['semestres'][0]['disciplinas'][0]
+
+        self.assertFalse(disciplina['requisitos_atendidos'])
+        self.assertEqual(
+            disciplina['pre_requisitos_pendentes'],
+            [requisito.pk],
+        )
+        self.assertEqual(
+            disciplina['avisos'][0]['codigo'],
+            'PRE_REQUISITOS_PENDENTES',
+        )
+        self.assertTrue(simulacao['possui_pendencias'])
+        self.assertEqual(simulacao['creditos_projetados'], 0)
+
+        self.assertTrue(
+            ItemPlanejamento.objects.filter(
+                pk=resposta.data['id_item_planejamento'],
+            ).exists()
+        )
+
+    # CT-19
+    def test_movimentacao_recalcula_pre_requisitos(self):
+        requisito, dependente = self.curriculo[:2]
+
+        PreRequisito.objects.create(
+            id_item_dependente=dependente,
+            id_item_requisito=requisito,
+        )
+
+        self.assertEqual(
+            self.adicionar(requisito).status_code,
+            201,
+        )
+
+        inclusao = self.adicionar(dependente)
+
+        self.assertEqual(inclusao.status_code, 201)
+
+        id_item = inclusao.data['id_item_planejamento']
+
+        antes = inclusao.data[
+            'planejamento_atualizado'
+        ]['simulacao']
+
+        self.assertTrue(antes['possui_pendencias'])
+        self.assertEqual(
+            antes['creditos_projetados'],
+            requisito.creditos,
+        )
+
+        resposta = self.client.patch(
+            f'{self.rota}disciplinas/{id_item}/',
+            {
+                'id_semestre_planejamento': self.destino.pk,
+            },
+            format='json',
+        )
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(
+            resposta.data['id_item_planejamento'],
+            id_item,
+        )
+
+        detalhe = self.client.get(self.rota)
+
+        self.assertEqual(detalhe.status_code, 200)
+
+        depois = detalhe.data['simulacao']
+
+        self.assertFalse(depois['possui_pendencias'])
+        self.assertEqual(
+            depois['creditos_projetados'],
+            requisito.creditos + dependente.creditos,
+        )
+
+        disciplina = depois['semestres'][1]['disciplinas'][0]
+
+        self.assertTrue(disciplina['requisitos_atendidos'])
+
+    # CT-20
+    def test_simulacao_utiliza_progresso_sem_duplicar_creditos(self):
+        requisito, dependente = self.curriculo[:2]
+
+        PreRequisito.objects.create(
+            id_item_dependente=dependente,
+            id_item_requisito=requisito,
+        )
+
+        Progresso.objects.create(
+            id_aluno_id=self.usuario.pk,
+            id_item_matriz=requisito,
+            situacao=Situacao.CURSADA,
+        )
+
+        self.assertEqual(
+            self.adicionar(requisito).status_code,
+            201,
+        )
+
+        resposta = self.adicionar(dependente)
+
+        self.assertEqual(resposta.status_code, 201)
+
+        simulacao = resposta.data[
+            'planejamento_atualizado'
+        ]['simulacao']
+
+        self.assertEqual(
+            simulacao['creditos_reais_concluidos'],
+            requisito.creditos,
+        )
+        self.assertEqual(
+            simulacao['creditos_projetados'],
+            requisito.creditos + dependente.creditos,
+        )
+        self.assertEqual(
+            simulacao['novos_creditos_projetados'],
+            dependente.creditos,
+        )
+        self.assertFalse(simulacao['possui_pendencias'])
+
+        disciplinas = simulacao['semestres'][0]['disciplinas']
+
+        self.assertTrue(disciplinas[0]['ja_cursada'])
+        self.assertTrue(disciplinas[1]['requisitos_atendidos'])
+
+    # CT-21
+    def test_operacoes_de_planejamento_preservam_progresso_real(self):
+        Progresso.objects.create(
+            id_aluno_id=self.usuario.pk,
+            id_item_matriz=self.curriculo[0],
+            situacao=Situacao.CURSADA,
+        )
+
+        def registros_progresso():
+            return list(
+                Progresso.objects.order_by('pk').values()
+            )
+
+        antes = registros_progresso()
+
+        inclusao = self.adicionar(self.curriculo[1])
+        self.assertEqual(inclusao.status_code, 201)
+
+        id_item = inclusao.data['id_item_planejamento']
+
+        movimento = self.client.patch(
+            f'{self.rota}disciplinas/{id_item}/',
+            {
+                'id_semestre_planejamento': self.destino.pk,
+            },
+            format='json',
+        )
+
+        self.assertEqual(movimento.status_code, 200)
+        self.assertEqual(self.client.get(self.rota).status_code, 200)
+
+        remocao = self.client.delete(
+            f'{self.rota}disciplinas/{id_item}/',
+        )
+
+        self.assertEqual(remocao.status_code, 204)
+
+        exclusao = self.client.delete(self.rota)
+
+        self.assertEqual(exclusao.status_code, 204)
+        self.assertEqual(registros_progresso(), antes)
+
+        self.assertEqual(
+            MatrizDisciplina.objects.filter(
+                id_matriz=self.matriz,
+            ).count(),
+            3,
+        )
+
+    # CT-22
+    def test_impede_disciplina_duplicada_em_outro_semestre(self):
+        disciplina = self.curriculo[0]
+
+        inclusao = self.adicionar(disciplina)
+
+        self.assertEqual(inclusao.status_code, 201)
+
+        duplicada = self.client.post(
+            f'{self.rota}disciplinas/{self.parametro}',
+            {
+                'id_item_matriz': disciplina.pk,
+                'id_semestre_planejamento': self.destino.pk,
+            },
+            format='json',
+        )
+
+        self.assertEqual(duplicada.status_code, 409)
+
+        self.assertEqual(
+            ItemPlanejamento.objects.filter(
+                id_semestre_planejamento__id_planejamento=self.plano,
+                id_item_matriz=disciplina,
+            ).count(),
+            1,
+        )
+
+    # CT-23
+    def test_impede_exclusao_de_semestre_ocupado(self):
+        inclusao = self.adicionar(self.curriculo[0])
+
+        self.assertEqual(inclusao.status_code, 201)
+
+        resposta = self.client.delete(
+            f'{self.rota}semestres/{self.origem.pk}/',
+        )
+
+        self.assertEqual(resposta.status_code, 409)
+
+        self.assertTrue(
+            SemestrePlanejamento.objects.filter(
+                pk=self.origem.pk,
+            ).exists()
+        )
+
+        self.assertTrue(
+            ItemPlanejamento.objects.filter(
+                id_semestre_planejamento=self.origem,
+            ).exists()
+        )
+
+    # CT-24
+    def test_simulacao_respeita_privacidade_do_planejamento(self):
+        self.client.force_authenticate(self.outro_aluno)
+
+        resposta = self.client.get(self.rota)
+
+        self.assertEqual(resposta.status_code, 404)
+        self.assertNotIn('simulacao', resposta.data)
+
+        self.client.force_authenticate(self.coordenador)
+
+        resposta = self.client.get(self.rota)
+
+        self.assertEqual(resposta.status_code, 403)
+        self.assertNotIn('simulacao', resposta.data)
+
+        self.client.force_authenticate(self.usuario)
+
+        resposta = self.client.get(self.rota)
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertIn('simulacao', resposta.data)
+
+    # CT-25
+    def test_simulacao_nao_faz_consultas_por_disciplina(self):
+        detalhe = obter_detalhe_planejamento(
+            self.usuario,
+            self.plano.pk,
+        )
+
+        with self.assertNumQueries(4):
+            dados = DetalhePlanejamentoSerializer(
+                detalhe,
+            ).data
+
+            self.assertIn('simulacao', dados)
+
+        for disciplina in self.curriculo:
+            resposta = self.adicionar(disciplina)
+            self.assertEqual(resposta.status_code, 201)
+
+        detalhe = obter_detalhe_planejamento(
+            self.usuario,
+            self.plano.pk,
+        )
+
+        with self.assertNumQueries(4):
+            dados = DetalhePlanejamentoSerializer(
+                detalhe,
+            ).data
+
+            self.assertEqual(
+                dados['simulacao']['creditos_projetados'],
+                sum(item.creditos for item in self.curriculo),
+            )
+
+    # CT-26
+    def test_creditos_minimos_na_simulacao_da_api(self):
+        primeira, segunda, terceira = self.curriculo
+
+        MatrizDisciplina.objects.filter(
+            pk=terceira.pk,
+        ).update(min_creditos=3)
+
+        Progresso.objects.create(
+            id_aluno_id=self.usuario.pk,
+            id_item_matriz=primeira,
+            situacao=Situacao.CURSADA,
+        )
+
+        self.assertEqual(
+            self.adicionar(segunda).status_code,
+            201,
+        )
+
+        inclusao = self.adicionar(terceira)
+
+        self.assertEqual(inclusao.status_code, 201)
+
+        id_item = inclusao.data['id_item_planejamento']
+
+        simulacao = inclusao.data[
+            'planejamento_atualizado'
+        ]['simulacao']
+
+        disciplina = next(
+            item
+            for item in simulacao['semestres'][0]['disciplinas']
+            if item['id_item_matriz'] == terceira.pk
+        )
+
+        self.assertFalse(disciplina['requisitos_atendidos'])
+        self.assertEqual(disciplina['deficit_creditos'], 2)
+        self.assertEqual(
+            disciplina['avisos'][0]['codigo'],
+            'CREDITOS_INSUFICIENTES',
+        )
+
+        movimento = self.client.patch(
+            f'{self.rota}disciplinas/{id_item}/',
+            {
+                'id_semestre_planejamento': self.destino.pk,
+            },
+            format='json',
+        )
+
+        self.assertEqual(movimento.status_code, 200)
+
+        resposta = self.client.get(self.rota)
+
+        self.assertEqual(resposta.status_code, 200)
+
+        simulacao = resposta.data['simulacao']
+        disciplina = simulacao['semestres'][1]['disciplinas'][0]
+
+        self.assertTrue(disciplina['requisitos_atendidos'])
+        self.assertEqual(disciplina['deficit_creditos'], 0)
+        self.assertEqual(simulacao['creditos_reais_concluidos'], 1)
+        self.assertEqual(simulacao['creditos_projetados'], 6)
+        self.assertTrue(simulacao['curriculo_concluido'])
+        self.assertEqual(simulacao['semestre_conclusao'], 2)

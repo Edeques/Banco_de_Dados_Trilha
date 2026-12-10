@@ -257,10 +257,147 @@ As histórias US-10, US-05, US-11, US-12 e US-13 serão retomadas após a revis�
 - Os testes de integração em PostgreSQL isolado foram adiados devido à apresentação acadêmica de 04/12/2026 e seguem pendentes de execução. As validações relacionadas às ofertas permanecem registradas nas histórias.
 - A próxima etapa é o diagnóstico técnico de arquitetura, desempenho e interface. Os testes em PostgreSQL isolado deverão ser retomados antes das alterações estruturais da refatoração.
 
-## Ferramentas de desenvolvimento
 
-ChatGPT: planejamento, requisitos, arquitetura e revisão.
 
-Codex: implementação local, testes automatizados e relatório técnico.
 
-Responsável pelo projeto: revisão do Git, testes funcionais e aprovação.
+## US-10 — Simulação de semestres
+
+### Implementação do backend — 10/12/2026
+
+A história US-10 foi retomada após a revisão funcional do sistema.
+
+- Prioridade: Alta.
+- Dependências: US-06 e US-09.
+- Objetivo: permitir ao aluno simular a distribuição de disciplinas em semestres futuros, avaliar a viabilidade acadêmica do planejamento e projetar a conclusão curricular.
+
+### Critérios de aceitação
+
+- O aluno consegue incluir disciplinas pendentes em blocos correspondentes a semestres futuros.
+- O aluno consegue reorganizar disciplinas entre os semestres simulados.
+- O sistema verifica se os pré-requisitos já estão concluídos ou previstos para conclusão em semestres anteriores.
+- O sistema valida se o plano simulado respeita os requisitos acadêmicos em cada etapa.
+
+Os quatro critérios possuem implementação e cobertura de testes no backend. A apresentação dos novos resultados na interface será realizada na etapa de integração do frontend.
+
+### Regras de negócio
+
+- A simulação considera as disciplinas realmente cursadas pelo aluno na matriz curricular correspondente ao planejamento.
+- Os semestres são avaliados em ordem crescente.
+- As disciplinas de um mesmo semestre utilizam exclusivamente as conclusões disponíveis no início daquele período.
+- Pré-requisitos previstos para o mesmo semestre, para semestres posteriores ou ausentes geram avisos quando ainda não foram concluídos.
+- A insuficiência de créditos mínimos gera um aviso com o déficit correspondente.
+- As inconsistências acadêmicas não impedem a inclusão ou movimentação de disciplinas.
+- Disciplinas com requisitos pendentes não são consideradas concluídas na projeção.
+- Disciplinas já cursadas podem ser incluídas no planejamento, sem dupla contabilização de créditos.
+- A projeção de conclusão curricular considera todas as disciplinas obrigatórias e a meta de optativas da matriz.
+- Nenhuma operação de simulação altera o progresso acadêmico real.
+- As regras existentes de autorização, privacidade, persistência, ordenação e isolamento entre matrizes foram preservadas.
+- A recomendação automática de disciplinas permanece fora do escopo da US-10, sendo responsabilidade da US-13.
+
+### Arquitetura
+
+Foi criado o módulo `backend/apps/planejamentos/simulacao.py`, contendo duas funções principais:
+
+- `simular_planejamento()`: realiza a avaliação acadêmica em memória, sem consultas ou escritas no banco durante o cálculo.
+- `obter_simulacao_planejamento()`: recupera os dados curriculares, os pré-requisitos, o progresso real e os semestres planejados.
+
+O algoritmo reutiliza as funções `avaliar_requisitos()`, `total_creditos_concluidos()` e `resumir_progresso()` do módulo `apps/progresso/regras_academicas.py`.
+
+Não foram introduzidas novas dependências, tabelas ou migrações. Os módulos de progresso acadêmico e gestão curricular não foram modificados.
+
+### Contrato da API
+
+O endpoint `GET /api/v1/me/planejamentos/{id}/` passa a incluir o campo `simulacao` por meio do `DetalhePlanejamentoSerializer`.
+
+Os campos anteriormente disponibilizados permanecem inalterados.
+
+A simulação também está presente no objeto `planejamento_atualizado` retornado pelas operações compatíveis com o parâmetro `?incluir_planejamento=1`.
+
+Os principais campos disponibilizados são:
+
+| Campo | Descrição |
+|---|---|
+| `creditos_reais_concluidos` | Créditos efetivamente concluídos |
+| `creditos_projetados` | Total de créditos reais e conclusões projetadas válidas |
+| `novos_creditos_projetados` | Créditos adicionais decorrentes da simulação |
+| `horas_projetadas` | Carga horária acumulada projetada |
+| `percentual_projetado` | Percentual de cumprimento curricular projetado |
+| `possui_pendencias` | Existência de disciplinas planejadas com requisitos pendentes |
+| `quantidade_disciplinas_com_pendencias` | Total de disciplinas planejadas com pendências |
+| `curriculo_concluido` | Indicação de conclusão curricular na projeção |
+| `semestre_conclusao` | Ordem do primeiro semestre em que a conclusão é projetada |
+| `obrigatorias_pendentes` | Identificadores das obrigatórias ainda não concluídas |
+| `optativas_faltantes` | Quantidade de optativas necessárias para atingir a meta |
+| `semestres` | Resultados individuais dos semestres e disciplinas |
+
+O campo `semestre_conclusao` retorna zero quando o currículo já está concluído, um inteiro positivo quando há previsão de conclusão ou `null` quando o planejamento ainda não permite concluir o currículo.
+
+Os avisos acadêmicos são identificados pelos códigos:
+
+- `PRE_REQUISITOS_PENDENTES`;
+- `CREDITOS_INSUFICIENTES`.
+
+A projeção pressupõe aprovação nas disciplinas academicamente elegíveis, não constituindo garantia de formatura ou de oferta futura.
+
+### Desempenho
+
+A implementação reutiliza os relacionamentos previamente carregados pelo serviço de detalhe do planejamento.
+
+O teste de desempenho confirmou quatro consultas adicionais durante a serialização do detalhe previamente carregado, tanto no planejamento vazio quanto no planejamento contendo três disciplinas.
+
+Não foram introduzidas consultas individuais para cada disciplina planejada.
+
+### Testes e validação
+
+Foram implementados 26 novos testes automatizados:
+
+- 16 testes unitários do algoritmo de simulação.
+- 10 testes de integração envolvendo API, persistência, autorização e desempenho.
+
+Os testes verificam pré-requisitos reais e projetados, créditos mínimos, ausência de dupla contabilização, propagação de pendências, conclusão curricular, movimentação de disciplinas, privacidade e preservação do progresso real.
+
+Resultados:
+
+- 37 testes do módulo de planejamentos aprovados, incluindo os 26 novos testes.
+- 49 testes de backend aprovados na rodada final de regressão dos módulos selecionados.
+- 60 testes de frontend aprovados na rodada anterior à integração dos novos indicadores.
+- Django System Check aprovado.
+- Nenhuma nova migração necessária.
+
+Os testes de integração foram executados em PostgreSQL local isolado, com criação e destruição de um banco exclusivo de testes, sem utilização do banco compartilhado do projeto.
+
+### Validação com dados demonstrativos
+
+Foi utilizada uma matriz fictícia com oito disciplinas, cinco obrigatórias e três optativas, totalizando 38 créditos e 646 horas.
+
+Um planejamento contendo seis disciplinas distribuídas em três semestres apresentou:
+
+- 30 créditos planejados.
+- 20 créditos projetados válidos.
+- 340 horas projetadas.
+- 50% de cumprimento curricular projetado.
+- Duas disciplinas com pendências acadêmicas.
+- Uma disciplina obrigatória e três optativas faltantes para conclusão curricular na projeção.
+
+O resultado confirmou a identificação de pré-requisito pendente no mesmo semestre e a insuficiência de créditos mínimos.
+
+### Arquivos criados
+
+- `backend/apps/planejamentos/simulacao.py`
+- `backend/apps/planejamentos/test_simulacao.py`
+
+### Arquivos modificados
+
+- `backend/apps/planejamentos/serializers.py`
+- `backend/apps/planejamentos/tests.py`
+- `documentacao/ACOMPANHAMENTO.md`
+
+### Pendências e próximas etapas
+
+- Integrar os novos indicadores e avisos acadêmicos ao frontend.
+- Refinar a interface do quadro de planejamento.
+- Validar a responsividade e a acessibilidade.
+- Executar os testes finais de integração entre frontend e backend.
+- Realizar a validação funcional completa da US-10 e obter a aceitação do responsável.
+
+O backend encontra-se funcionalmente implementado dentro do escopo definido. A história de usuário permanece em desenvolvimento até a conclusão da integração e da validação final.
