@@ -6,6 +6,8 @@ from .models import (
     ItemPlanejamento
 )
 
+from .simulacao import obter_simulacao_planejamento
+
 
 class PlanejamentoSerializer(serializers.ModelSerializer):
 
@@ -63,6 +65,7 @@ class SemestrePlanejamentoSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+
 class DetalhePlanejamentoSerializer(PlanejamentoSerializer):
 
     semestres = SemestrePlanejamentoSerializer(
@@ -71,13 +74,20 @@ class DetalhePlanejamentoSerializer(PlanejamentoSerializer):
         read_only=True
     )
 
+    simulacao = serializers.SerializerMethodField()
+
+    def get_simulacao(self, planejamento):
+        return obter_simulacao_planejamento(planejamento)
+
     class Meta(PlanejamentoSerializer.Meta):
 
         fields = PlanejamentoSerializer.Meta.fields + [
-            'semestres'
+            'semestres',
+            'simulacao'
         ]
 
         read_only_fields = fields
+
 
 
 class CriacaoPlanejamentoSerializer(serializers.Serializer):
