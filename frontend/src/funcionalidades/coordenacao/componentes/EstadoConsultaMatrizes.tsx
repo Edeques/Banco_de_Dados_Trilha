@@ -16,7 +16,7 @@ export function EstadoConsultaMatrizes({ carregando, atualizando, erro, recupera
       {!carregando && !atualizando && (recuperar || erro) && <div>
         <AvisoAcesso mensagem={erro} />
         <Botao variante="secundario" onClick={aoConsultar}>
-          {erro ? 'Tentar novamente' : 'Atualizar dados'}
+          {erro ? 'Tentar novamente' : 'Consultar novamente'}
         </Botao>
       </div>}
       {carregando && <p className="coord-vazio" role="status">Carregando…</p>}

@@ -2,6 +2,8 @@ from datetime import date
 
 from rest_framework import serializers
 
+from .horarios import HORARIOS_UECE
+
 
 class CamposEstritos(serializers.Serializer):
     def to_internal_value(self, data):
@@ -24,8 +26,11 @@ class EncontroSerializer(CamposEstritos):
             valor = attrs.get(campo)
             if valor and (valor.second or valor.microsecond):
                 raise serializers.ValidationError({campo: 'Informe o horário com precisão de minutos.'})
-        if 'horario_inicio' in attrs and 'horario_fim' in attrs and attrs['horario_inicio'] >= attrs['horario_fim']:
-            raise serializers.ValidationError({'horario_fim': 'O fim deve ser posterior ao início.'})
+        if 'horario_inicio' in attrs and 'horario_fim' in attrs:
+            if attrs['horario_inicio'] >= attrs['horario_fim']:
+                raise serializers.ValidationError({'horario_fim': 'O fim deve ser posterior ao início.'})
+            if (attrs['horario_inicio'], attrs['horario_fim']) not in HORARIOS_UECE:
+                raise serializers.ValidationError({'horario_inicio': 'Selecione um dos horários oficiais dos turnos da UECE.'})
         return attrs
 
 

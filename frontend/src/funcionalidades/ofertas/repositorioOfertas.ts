@@ -60,7 +60,14 @@ export function listarOfertasAluno(signal: AbortSignal, forcar = false) {
 
 export async function consultarCatalogoOferta(signal: AbortSignal) {
   const catalogo = await requisitarAutenticado<CatalogoOferta>(`${BASE}catalogo/`, { signal });
-  if (!Array.isArray(catalogo?.matrizes) || !Array.isArray(catalogo?.disciplinas)) throw new Error('Catálogo inválido.');
+  if (!Array.isArray(catalogo?.matrizes) || !Array.isArray(catalogo?.disciplinas) ||
+      catalogo.disciplinas.some(d => !Number.isSafeInteger(d?.id_disciplina) ||
+        typeof d.codigo !== 'string' || typeof d.nome !== 'string' ||
+        !Array.isArray(d.ids_matrizes) || !Array.isArray(d.matrizes_vigentes) ||
+        d.matrizes_vigentes.some(m => !Number.isSafeInteger(m?.id_matriz) || typeof m.titulo !== 'string' ||
+          !['OBRIGATORIA', 'OPTATIVA'].includes(m.tipo)))) {
+    throw new Error('Catálogo inválido.');
+  }
   return catalogo;
 }
 

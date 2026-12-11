@@ -47,5 +47,11 @@ export interface DadosOferta {
 }
 export interface CatalogoOferta {
   matrizes: { id_matriz: number; titulo: string; status: SituacaoMatriz; ano: number }[];
-  disciplinas: { id_disciplina: number; codigo: string; nome: string; ids_matrizes: number[] }[];
+  disciplinas: {
+    id_disciplina: number;
+    codigo: string;
+    nome: string;
+    ids_matrizes: number[];
+    matrizes_vigentes: { id_matriz: number; titulo: string; tipo: 'OBRIGATORIA' | 'OPTATIVA' }[];
+  }[];
 }

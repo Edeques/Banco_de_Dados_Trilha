@@ -6,7 +6,7 @@ import { SeletorOpcoes, type OpcaoSelecao } from '../../../componentes/SeletorOp
 import { consultarMatrizesDoUsuario, type MatrizApi } from '../../../dados/repositorioCatalogo';
 import { situacoesMatriz } from '../../curriculo/situacoesMatriz';
 import { FeedbackProgresso } from '../../progresso/componentes/FeedbackProgresso';
-import { consultarProgresso, limparErroEscrita, trocarMatrizAtiva } from '../../progresso/servicos/repositorioProgresso';
+import { limparErroEscrita, trocarMatrizAtiva } from '../../progresso/servicos/repositorioProgresso';
 import type { useProgresso } from '../../progresso/servicos/useProgresso';
 
 type EstadoProgresso = ReturnType<typeof useProgresso>;
@@ -105,7 +105,6 @@ export function MatrizAtivaPerfil({ estado }: { estado: EstadoProgresso }) {
         {estado.visao?.bloqueado_por_oferta && (
           <div className="perfil-matriz__aviso">
             <p role="note">A troca de matriz fica bloqueada enquanto houver oferta publicada no curso.</p>
-            <Botao variante="texto" disabled={estado.consultando} onClick={() => void consultarProgresso(true)}>Atualizar dados</Botao>
           </div>
         )}
         {!editando && <FeedbackProgresso mensagem={matriz ? estado.erroConsulta || estado.erroEscrita : ''}

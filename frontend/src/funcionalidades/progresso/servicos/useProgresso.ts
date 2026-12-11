@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
+import { useAtualizacaoAutomatica, type OrigemAtualizacao } from '../../../infraestrutura/useAtualizacaoAutomatica';
 import { obterContextoAcademico, observarSessao } from '../../autenticacao/sessao';
 import {
   consultarProgresso, observarProgresso, obterProgresso, registrarVisibilidadeOculta, revalidarProgressoAoVoltar,
@@ -9,31 +10,30 @@ export function useProgresso() {
   const estado = useSyncExternalStore(observarProgresso, obterProgresso);
 
   useEffect(() => {
+    if (contexto) void consultarProgresso();
+  }, [contexto]);
+
+  useEffect(() => {
     if (!contexto) return;
-    void consultarProgresso();
-    function atualizarAoFocar() {
-      if (!document.hidden) void revalidarProgressoAoVoltar('focus');
-    }
-    function atualizarVisibilidade() {
+    function registrarOcultacao() {
       if (document.hidden) registrarVisibilidadeOculta();
-      else void revalidarProgressoAoVoltar('visibilitychange');
     }
-    window.addEventListener('focus', atualizarAoFocar);
-    document.addEventListener('visibilitychange', atualizarVisibilidade);
-    return () => {
-      window.removeEventListener('focus', atualizarAoFocar);
-      document.removeEventListener('visibilitychange', atualizarVisibilidade);
-    };
+    document.addEventListener('visibilitychange', registrarOcultacao);
+    return () => document.removeEventListener('visibilitychange', registrarOcultacao);
   }, [contexto]);
 
   const prazo = estado.visao?.oferta_encerramento;
-  useEffect(() => {
-    if (!prazo || !contexto || estado.escrevendo) return;
-    const atraso = Date.parse(prazo) - Date.now();
-    if (!Number.isFinite(atraso)) return;
-    const timer = window.setTimeout(() => { void consultarProgresso(true); }, Math.min(2_147_000_000, Math.max(100, atraso + 100)));
-    return () => window.clearTimeout(timer);
-  }, [prazo, contexto, estado.escrevendo]);
+  useAtualizacaoAutomatica({
+    ativa: !!contexto && !estado.escrevendo,
+    prazo,
+    atualizar: (origem: OrigemAtualizacao) => {
+      if (origem === 'focus' || origem === 'visibilitychange') {
+        void revalidarProgressoAoVoltar(origem);
+      } else {
+        void consultarProgresso(true);
+      }
+    },
+  });
 
   return {
     ...estado,

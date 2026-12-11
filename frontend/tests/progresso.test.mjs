@@ -157,6 +157,29 @@ test('consulta em cache não publica carregamento e volta a consultar após 30 s
   assert.equal(leituras, 2);
 });
 
+test('oferta filtrada da Matrícula não invalida progresso por disciplinas não elegíveis', async contexto => {
+  let leituras = 0;
+  const entrar = preparar(contexto, url => {
+    if (url !== urlProgresso) return json({});
+    leituras++;
+    return json({
+      ...dados(),
+      bloqueado_por_oferta: true,
+      oferta_encerramento: null,
+      disciplinas: [
+        { ...dados().disciplinas[0], id_item_matriz: 100, situacao: 'CURSADA', requisitos_atendidos: true, ofertada: true },
+        { ...dados().disciplinas[0], id_item_matriz: 101, situacao: 'A_CURSAR', requisitos_atendidos: true, ofertada: false },
+        { ...dados().disciplinas[0], id_item_matriz: 102, situacao: 'A_CURSAR', requisitos_atendidos: false, ofertada: true },
+      ],
+    });
+  });
+  await entrar();
+  await progresso.consultarProgresso();
+  progresso.revalidarAposConsultaOferta([], true, null);
+  await progresso.consultarProgresso();
+  assert.equal(leituras, 1);
+});
+
 test('eventos pareados compartilham retorno mesmo após GET rápido e novos retornos leem oferta externa', async contexto => {
   let leituras = 0;
   let bloqueado = false;
