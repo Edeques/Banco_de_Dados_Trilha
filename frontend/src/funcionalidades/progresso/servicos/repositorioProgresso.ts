@@ -216,8 +216,15 @@ export function revalidarAposConsultaOferta(ids: number[], publicada: boolean, p
   const visao = estado.visao;
   if (!contexto || !visao) return;
   const ofertadas = new Set(ids);
+  // A API de Matrícula retorna somente itens A_CURSAR e com requisitos atendidos.
+  // Compare apenas esse conjunto; o Fluxograma continua recebendo a indicação de
+  // oferta também para disciplinas bloqueadas, cursando ou já cursadas.
+  const divergenciaOfertadas = visao.disciplinas.some(d =>
+    d.situacao === 'A_CURSAR' && d.requisitos_atendidos &&
+    !!d.ofertada !== ofertadas.has(d.id_item_matriz),
+  );
   if (visao.bloqueado_por_oferta !== publicada || (visao.oferta_encerramento ?? null) !== prazo ||
-      visao.disciplinas.some(d => !!d.ofertada !== ofertadas.has(d.id_item_matriz))) {
+      divergenciaOfertadas) {
     // Não interromper uma requisição já em andamento nem modificar um snapshot confirmado.
     cache.removerResultado(contexto);
   }

@@ -17,7 +17,7 @@ export function FeedbackProgresso({ mensagem, recuperar, consultando, atualizand
       {mensagem && <p role="alert">{mensagem}</p>}
       {recuperar && (
         <Botao variante="secundario" disabled={consultando} onClick={() => void consultarProgresso(true)}>
-          {consultando && <CirculosCarregamento localizado />} Atualizar dados
+          {consultando && <CirculosCarregamento localizado />} Consultar novamente
         </Botao>
       )}
     </div>

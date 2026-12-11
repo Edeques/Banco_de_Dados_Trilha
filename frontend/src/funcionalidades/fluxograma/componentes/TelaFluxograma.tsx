@@ -3,7 +3,7 @@ import { CirculosCarregamento } from '../../../componentes/CirculosCarregamento'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Botao } from '../../../componentes/Botao';
 import type { DisciplinaFluxo } from '../../progresso/modelo/tipos';
-import { consultarProgresso, limparErroEscrita, selecionarOptativa } from '../../progresso/servicos/repositorioProgresso';
+import { limparErroEscrita, selecionarOptativa } from '../../progresso/servicos/repositorioProgresso';
 import { useProgresso } from '../../progresso/servicos/useProgresso';
 import { FeedbackProgresso } from '../../progresso/componentes/FeedbackProgresso';
 import { desenharLigacao, indexarDependencias, obterCaminho, type ModoDependencias } from '../servicos/dependencias';
@@ -207,8 +207,6 @@ export function TelaFluxograma() {
             {visao.bloqueado_por_oferta && (
               <div className="fluxo-aviso" role="note">
                 Há uma oferta publicada neste curso. A alteração manual de situação está bloqueada.
-                <Botao variante="secundario" disabled={estado.consultando || estado.escrevendo}
-                  onClick={() => void consultarProgresso(true)}>Atualizar dados</Botao>
               </div>
             )}
             {!detalhes && !acaoOptativa && <FeedbackProgresso mensagem={estado.erroConsulta || estado.erroEscrita}

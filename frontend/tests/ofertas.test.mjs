@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { correspondeTurno, validarDadosOferta } from '../src/funcionalidades/ofertas/regrasOfertas.ts';
+import {
+  aplicarMascaraDataCivil,
+  correspondeTurno,
+  criarEncontrosUece,
+  dataCivilParaIso,
+  HORARIOS_UECE,
+  isoParaDataCivil,
+  obterHorarioUece,
+  validarDadosOferta,
+} from '../src/funcionalidades/ofertas/regrasOfertas.ts';
 
 const encontro = (horario_inicio, horario_fim, dia_semana = 1) => ({ dia_semana, horario_inicio, horario_fim });
 const item = (...encontros) => ({ id_disciplina: 1, encontros });
@@ -11,39 +20,101 @@ test('rascunho pode ficar vazio ou sem encontros; publicação exige disciplinas
   assert.equal(validarDadosOferta(dados(item()), false), '');
   assert.match(validarDadosOferta(dados(), true), /disciplina/);
   assert.match(validarDadosOferta(dados(item()), true), /encontro/);
-  assert.match(validarDadosOferta({ ...dados(item(encontro('08:00', '10:00'))), data_encerramento: null }, true), /encerramento/);
-  assert.equal(validarDadosOferta(dados(item(encontro('08:00', '10:00'))), true), '');
+  assert.match(validarDadosOferta({ ...dados(item(encontro('07:30', '09:10'))), data_encerramento: null }, true), /encerramento/);
+  assert.equal(validarDadosOferta(dados(item(encontro('07:30', '09:10'))), true), '');
 });
 
-test('recusa duplicatas, domingo, horas inválidas e semestres incorretos', () => {
-  const e = encontro('08:00', '10:00');
+test('recusa duplicatas, domingo, horários fora dos blocos UECE e semestres incorretos', () => {
+  const e = encontro('07:30', '09:10');
   assert.match(validarDadosOferta(dados(item(e), item(e)), false), /repita disciplinas/);
   assert.match(validarDadosOferta(dados(item(e, e)), false), /repita o mesmo encontro/);
-  for (const horario of [encontro('10:00', '08:00'), encontro('08:00', '24:00'), encontro('08:00', '09:00', 7)]) {
-    assert.match(validarDadosOferta(dados(item(horario)), false), /horários válidos/);
+  for (const horario of [
+    encontro('09:10', '07:30'),
+    encontro('08:00', '10:00'),
+    encontro('07:30', '09:10', 7),
+    encontro('18:30', '20:10', 0),
+  ]) {
+    assert.match(validarDadosOferta(dados(item(horario)), false), /dia e um horário disponível/);
   }
   assert.match(validarDadosOferta({ ...dados(), semestre_letivo: '2027.3' }, false), /semestre/);
 });
 
-test('filtro por interseção com o turno respeita fronteiras do meio-dia e das 18h', () => {
-  const manha = item(encontro('08:00', '12:00'));
-  const tarde = item(encontro('12:00', '18:00'));
-  const noite = item(encontro('18:00', '20:00'));
-  assert.equal(correspondeTurno(manha, 'manha'), true);
-  assert.equal(correspondeTurno(manha, 'tarde'), false);
-  assert.equal(correspondeTurno(tarde, 'manha'), false);
-  assert.equal(correspondeTurno(tarde, 'tarde'), true);
-  assert.equal(correspondeTurno(noite, 'tarde'), false);
-  assert.equal(correspondeTurno(noite, 'todos'), true);
+test('define os horários oficiais da UECE para manhã, tarde e noite', () => {
+  assert.deepEqual(HORARIOS_UECE.manha.map(h => [h.codigo, h.inicio, h.fim]), [
+    ['AB', '07:30', '09:10'], ['CD', '09:20', '11:00'], ['E', '11:10', '12:00'], ['F', '12:00', '12:50'],
+  ]);
+  assert.deepEqual(HORARIOS_UECE.tarde.map(h => [h.codigo, h.inicio, h.fim]), [
+    ['AB', '13:20', '15:00'], ['CD', '15:10', '16:50'], ['E', '17:00', '17:50'],
+  ]);
+  assert.deepEqual(HORARIOS_UECE.noite.map(h => [h.codigo, h.inicio, h.fim]), [
+    ['AB', '18:30', '20:10'], ['CD', '20:20', '22:00'],
+  ]);
 });
 
-test('disciplina com encontros mistos ou que atravessa o meio-dia aparece nos dois filtros sem alterar seus horários', () => {
-  for (const d of [item(encontro('08:00', '10:00'), encontro('14:00', '16:00', 3)), item(encontro('11:00', '13:00'))]) {
-    const antes = structuredClone(d);
-    assert.equal(correspondeTurno(d, 'manha'), true);
-    assert.equal(correspondeTurno(d, 'tarde'), true);
-    assert.deepEqual(d, antes);
+test('cria encontros para a combinação de vários dias e diferentes horários', () => {
+  const horarios = [HORARIOS_UECE.manha[0], HORARIOS_UECE.manha[1]];
+  const encontros = criarEncontrosUece([1, 3, 3, 7], horarios);
+  assert.deepEqual(encontros, [
+    encontro('07:30', '09:10', 1), encontro('09:20', '11:00', 1),
+    encontro('07:30', '09:10', 3), encontro('09:20', '11:00', 3),
+  ]);
+});
+
+test('identifica o turno pelo bloco horário oficial', () => {
+  assert.equal(obterHorarioUece(encontro('07:30', '09:10'))?.turno, 'manha');
+  assert.equal(obterHorarioUece(encontro('12:00', '12:50'))?.horario.codigo, 'F');
+  assert.equal(obterHorarioUece(encontro('13:20', '15:00'))?.turno, 'tarde');
+  assert.equal(obterHorarioUece(encontro('18:30', '20:10'))?.turno, 'noite');
+  assert.equal(obterHorarioUece(encontro('08:00', '10:00')), null);
+});
+
+test('filtro por turno contempla os horários da manhã', () => {
+  for (const horario of HORARIOS_UECE.manha) {
+    const disciplina = item(encontro(horario.inicio, horario.fim));
+    assert.equal(correspondeTurno(disciplina, 'manha'), true, horario.codigo);
+    assert.equal(correspondeTurno(disciplina, 'tarde'), false, horario.codigo);
+    assert.equal(correspondeTurno(disciplina, 'noite'), false, horario.codigo);
   }
+});
+
+test('filtro por turno contempla os horários da tarde e da noite', () => {
+  for (const horario of HORARIOS_UECE.tarde) {
+    const disciplina = item(encontro(horario.inicio, horario.fim));
+    assert.equal(correspondeTurno(disciplina, 'tarde'), true, horario.codigo);
+    assert.equal(correspondeTurno(disciplina, 'manha'), false, horario.codigo);
+    assert.equal(correspondeTurno(disciplina, 'noite'), false, horario.codigo);
+  }
+  for (const horario of HORARIOS_UECE.noite) {
+    const disciplina = item(encontro(horario.inicio, horario.fim));
+    assert.equal(correspondeTurno(disciplina, 'noite'), true, horario.codigo);
+    assert.equal(correspondeTurno(disciplina, 'tarde'), false, horario.codigo);
+    assert.equal(correspondeTurno(disciplina, 'manha'), false, horario.codigo);
+  }
+});
+
+test('disciplina com encontros em turnos distintos aparece nos dois filtros', () => {
+  const disciplina = item(encontro('07:30', '09:10'), encontro('13:20', '15:00', 3));
+  const antes = structuredClone(disciplina);
+  assert.equal(correspondeTurno(disciplina, 'manha'), true);
+  assert.equal(correspondeTurno(disciplina, 'tarde'), true);
+  assert.equal(correspondeTurno(disciplina, 'noite'), false);
+  assert.deepEqual(disciplina, antes);
+});
+
+test('Todos os turnos não oculta disciplina sem encontros', () => {
   assert.equal(correspondeTurno(item(), 'todos'), true);
   assert.equal(correspondeTurno(item(), 'manha'), false);
+  assert.equal(correspondeTurno(item(), 'tarde'), false);
+  assert.equal(correspondeTurno(item(), 'noite'), false);
+});
+
+test('máscara e conversão da data civil usam DD/MM/AAAA sem deslocamento de fuso', () => {
+  assert.equal(aplicarMascaraDataCivil('20122027'), '20/12/2027');
+  assert.equal(aplicarMascaraDataCivil('2012/2027'), '20/12/2027');
+  assert.equal(dataCivilParaIso('20/12/2027'), '2027-12-20');
+  assert.equal(dataCivilParaIso('31/02/2027'), null);
+  assert.equal(dataCivilParaIso('20/13/2027'), null);
+  assert.equal(dataCivilParaIso('20/12/27'), null);
+  assert.equal(isoParaDataCivil('2027-12-20'), '20/12/2027');
+  assert.equal(isoParaDataCivil(null), '');
 });

@@ -15,6 +15,7 @@ from apps.matrizes.models import Matriz, MatrizDisciplina
 from apps.usuarios.models import Aluno
 
 from .models import Encontro, ItemOferta, Oferta
+from .horarios import HORARIOS_UECE
 from .servicos import bloquear_curso, consultar_ofertas
 
 FUSO = ZoneInfo('America/Fortaleza')
@@ -58,8 +59,16 @@ def _item(i, academico=None):
 
 
 def _representar(o, academico=None, id_matriz_ativa=None):
-    itens = [_item(i, academico[i.id_disciplina_id] if academico is not None else None)
-             for i in o.itens_consulta if academico is None or i.id_disciplina_id in academico]
+    itens = []
+    for item in o.itens_consulta:
+        if academico is None:
+            itens.append(_item(item))
+            continue
+        dados = academico.get(item.id_disciplina_id)
+        # No modo de matrícula, o aluno só recebe disciplinas da matriz ativa
+        # que estejam A_CURSAR e com pré-requisitos/créditos atendidos.
+        if dados and dados['situacao'] == 'A_CURSAR' and dados['requisitos_atendidos']:
+            itens.append(_item(item, dados))
     resultado = {'id_oferta': o.pk, 'id_curso': o.id_curso_id, 'semestre_letivo': o.semestre_letivo,
                  'status': o.status, 'data_publicacao': o.data_publicacao.isoformat() if o.data_publicacao else None,
                  'data_encerramento': o.data_encerramento.isoformat() if o.data_encerramento else None,
@@ -117,16 +126,28 @@ def consultar(usuario, papel, id_oferta=None, semestre=None):
 def catalogo(usuario):
     curso = usuario.id_curso_id
     bloquear_curso(curso)
-    matrizes = list(Matriz.objects.filter(id_curso_id=curso).order_by('-ano', 'titulo').values(
+    matrizes = list(Matriz.objects.filter(id_curso_id=curso, status='VIGENTE').order_by('-ano', 'titulo').values(
         'id_matriz', 'titulo', 'status', 'ano'))
     vinculos = {}
-    for disciplina, matriz in MatrizDisciplina.objects.filter(id_matriz__id_curso_id=curso,
-            id_disciplina__id_curso_id=curso).values_list('id_disciplina_id', 'id_matriz_id'):
-        vinculos.setdefault(disciplina, []).append(matriz)
-    disciplinas = list(Disciplina.objects.filter(id_curso_id=curso).order_by('codigo', 'pk').values(
-        'id_disciplina', 'codigo', 'nome'))
+    associacoes = MatrizDisciplina.objects.filter(
+        id_matriz__id_curso_id=curso, id_matriz__status='VIGENTE',
+        id_disciplina__id_curso_id=curso,
+    ).order_by('id_matriz__titulo', 'id_matriz_id').values_list(
+        'id_disciplina_id', 'id_matriz_id', 'id_matriz__titulo', 'tipo',
+    )
+    for disciplina, matriz, titulo, tipo in associacoes:
+        vinculos.setdefault(disciplina, []).append({
+            'id_matriz': matriz,
+            'titulo': titulo,
+            'tipo': tipo,
+        })
+    disciplinas = list(Disciplina.objects.filter(
+        id_curso_id=curso, pk__in=vinculos.keys(),
+    ).order_by('codigo', 'pk').values('id_disciplina', 'codigo', 'nome'))
     for d in disciplinas:
-        d['ids_matrizes'] = sorted(vinculos.get(d['id_disciplina'], []))
+        associacoes_matriz = vinculos[d['id_disciplina']]
+        d['ids_matrizes'] = [item['id_matriz'] for item in associacoes_matriz]
+        d['matrizes_vigentes'] = associacoes_matriz
     return {'matrizes': matrizes, 'disciplinas': disciplinas}
 
 
@@ -151,6 +172,8 @@ def _validar_encontros(encontros):
         chave = (e['dia_semana'], e['horario_inicio'], e['horario_fim'])
         if not 1 <= chave[0] <= 6 or chave[1] >= chave[2]:
             raise ValidationError({'encontros': 'Informe um dia de segunda a sábado e horários válidos.'})
+        if (chave[1], chave[2]) not in HORARIOS_UECE:
+            raise ValidationError({'encontros': 'Selecione um dos horários oficiais dos turnos da UECE.'})
         if chave in chaves:
             raise ValidationError({'encontros': 'Não repita o mesmo encontro da disciplina.'})
         chaves.add(chave)
@@ -162,6 +185,11 @@ def _validar_itens(curso, itens):
         raise ValidationError({'disciplinas': 'Não repita disciplinas na oferta.'})
     if set(Disciplina.objects.filter(id_curso_id=curso, pk__in=ids).values_list('pk', flat=True)) != set(ids):
         raise ValidationError({'disciplinas': 'Selecione somente disciplinas do seu curso.'})
+    vinculadas_vigentes = set(MatrizDisciplina.objects.filter(
+        id_disciplina_id__in=ids, id_matriz__id_curso_id=curso, id_matriz__status='VIGENTE',
+    ).values_list('id_disciplina_id', flat=True))
+    if vinculadas_vigentes != set(ids):
+        raise ValidationError({'disciplinas': 'Só é permitido ofertar disciplinas vinculadas a pelo menos uma matriz vigente do curso.'})
     for i in itens:
         _validar_encontros(i.get('encontros', []))
 

@@ -40,7 +40,7 @@ def item(matriz, disciplina, tipo='OBRIGATORIA', semestre=1):
                                            semestre=semestre, creditos=4, horas=60)
 
 
-def encontro(dia=1, inicio='08:00', fim='10:00'):
+def encontro(dia=1, inicio='07:30', fim='09:10'):
     return {'dia_semana': dia, 'horario_inicio': inicio, 'horario_fim': fim}
 
 
@@ -59,7 +59,8 @@ class RegrasOfertaTest(SimpleTestCase):
         for dados in ({'semestre_letivo': '2027.3'}, {'semestre_letivo': '0000.1'},
                       {'semestre_letivo': '2027.1', 'id_curso': 10}, {'semestre_letivo': '2027.1', 'status': 'PUBLICADA'}):
             self.assertFalse(DadosOfertaSerializer(data=dados).is_valid())
-        for dados in (encontro(7), encontro(inicio='10:00', fim='10:00'), encontro(inicio='08:00:02')):
+        for dados in (encontro(7), encontro(inicio='07:30', fim='07:30'),
+                      encontro(inicio='08:00', fim='10:00'), encontro(inicio='07:30:02', fim='09:10')):
             self.assertFalse(EncontroSerializer(data=dados).is_valid())
         self.assertTrue(EncontroSerializer(data=encontro(6)).is_valid())
         self.assertFalse(DadosOfertaSerializer(data={'disciplinas': [{'encontros': []}]}, partial=True).is_valid())
@@ -76,16 +77,22 @@ class OfertasAPITest(APITestCase):
         cls.coord_outro = coordenador(cls.outro, 'coord-outro-oferta@example.invalid')
         cls.matriz = Matriz.objects.create(id_curso=cls.curso, titulo='Atual', ano=2026, status='VIGENTE')
         cls.matriz2 = Matriz.objects.create(id_curso=cls.curso, titulo='Outra', ano=2027, status='VIGENTE')
+        cls.matriz_rascunho = Matriz.objects.create(id_curso=cls.curso, titulo='Em preparação', ano=2028, status='RASCUNHO')
+        cls.matriz_arquivada = Matriz.objects.create(id_curso=cls.curso, titulo='Antiga', ano=2015, status='ARQUIVADA')
         cls.aluno = aluno(cls.curso, cls.matriz, 'aluno-oferta@example.invalid')
         cls.aluno2 = aluno(cls.curso, cls.matriz2, 'aluno2-oferta@example.invalid')
         cls.base = Disciplina.objects.create(id_curso=cls.curso, codigo='ALG', nome='Algoritmos')
         cls.opt = Disciplina.objects.create(id_curso=cls.curso, codigo='OPT', nome='Optativa')
         cls.exclusiva = Disciplina.objects.create(id_curso=cls.curso, codigo='EXC', nome='Outra matriz')
+        cls.somente_rascunho = Disciplina.objects.create(id_curso=cls.curso, codigo='RASC', nome='Somente rascunho')
+        cls.somente_arquivada = Disciplina.objects.create(id_curso=cls.curso, codigo='ARQ', nome='Somente arquivada')
         cls.externa = Disciplina.objects.create(id_curso=cls.outro, codigo='ALG', nome='Externa')
         cls.item_base = item(cls.matriz, cls.base)
         cls.item_opt = item(cls.matriz, cls.opt, 'OPTATIVA', 2)
         cls.item_base2 = item(cls.matriz2, cls.base)
         cls.item_exclusivo = item(cls.matriz2, cls.exclusiva)
+        item(cls.matriz_rascunho, cls.somente_rascunho)
+        item(cls.matriz_arquivada, cls.somente_arquivada)
         PreRequisito.objects.create(id_item_dependente=cls.item_opt, id_item_requisito=cls.item_base)
 
     def setUp(self):
@@ -105,6 +112,33 @@ class OfertasAPITest(APITestCase):
         r = self.client.post(f'{ROTA}{o["id_oferta"]}/publicacao/', {'revisao': o['revisao']}, format='json')
         self.assertEqual(r.status_code, esperado, r.data)
         return r.data
+
+    def test_catalogo_e_oferta_aceitam_apenas_disciplinas_de_matrizes_vigentes(self):
+        catalogo = self.client.get(ROTA + 'catalogo/')
+        self.assertEqual(catalogo.status_code, 200, catalogo.data)
+        self.assertEqual({m['id_matriz'] for m in catalogo.data['matrizes']}, {self.matriz.pk, self.matriz2.pk})
+        ids_catalogo = {d['id_disciplina'] for d in catalogo.data['disciplinas']}
+        self.assertEqual(ids_catalogo, {self.base.pk, self.opt.pk, self.exclusiva.pk})
+        associacao = next(d for d in catalogo.data['disciplinas'] if d['id_disciplina'] == self.base.pk)
+        self.assertEqual(set(associacao['ids_matrizes']), {self.matriz.pk, self.matriz2.pk})
+        self.assertEqual(
+            {(m['id_matriz'], m['titulo'], m['tipo']) for m in associacao['matrizes_vigentes']},
+            {(self.matriz.pk, 'Atual', 'OBRIGATORIA'), (self.matriz2.pk, 'Outra', 'OBRIGATORIA')},
+        )
+        optativa = next(d for d in catalogo.data['disciplinas'] if d['id_disciplina'] == self.opt.pk)
+        self.assertEqual(optativa['matrizes_vigentes'], [
+            {'id_matriz': self.matriz.pk, 'titulo': 'Atual', 'tipo': 'OPTATIVA'},
+        ])
+        for disciplina in (self.somente_rascunho, self.somente_arquivada):
+            resposta = self.client.post(ROTA, self.dados([{
+                'id_disciplina': disciplina.pk, 'encontros': [encontro()],
+            }]), format='json')
+            self.assertEqual(resposta.status_code, 400, resposta.data)
+        oferta = self.criar()
+        self.assertEqual(self.client.post(
+            f'{ROTA}{oferta["id_oferta"]}/disciplinas/',
+            {'id_disciplina': self.somente_rascunho.pk}, format='json',
+        ).status_code, 400)
 
     def test_rascunho_sem_encontros_e_exclusao_fisica(self):
         o = self.criar(self.dados([{'id_disciplina': self.base.pk}]))
@@ -153,7 +187,7 @@ class OfertasAPITest(APITestCase):
         self.publicar(outra)
         self.client.force_authenticate(self.coord)
         self.publicar(o)
-        for conta, matriz, ids in ((self.aluno, self.matriz, {self.item_base.pk, self.item_opt.pk}),
+        for conta, matriz, ids in ((self.aluno, self.matriz, {self.item_base.pk}),
                                   (self.aluno2, self.matriz2, {self.item_base2.pk, self.item_exclusivo.pk})):
             self.client.force_authenticate(conta)
             lista = self.client.get(ROTA).data['resultados']
@@ -162,13 +196,17 @@ class OfertasAPITest(APITestCase):
             self.assertEqual({d['id_item_matriz'] for d in lista[0]['disciplinas']}, ids)
             self.assertNotIn('revisao', lista[0])
             self.assertTrue(all(d['encontros'] for d in lista[0]['disciplinas']))
+            self.assertTrue(all(d['situacao'] == 'A_CURSAR' and d['requisitos_atendidos'] for d in lista[0]['disciplinas']))
             visao = self.client.get(PROGRESSO).data
             self.assertTrue(visao['bloqueado_por_oferta'])
             self.assertEqual({d['id_item_matriz'] for d in visao['disciplinas'] if d['ofertada']}, ids)
         self.client.force_authenticate(self.aluno)
         lista = self.client.get(ROTA).data['resultados'][0]['disciplinas']
-        optativa = next(d for d in lista if d['id_item_matriz'] == self.item_opt.pk)
-        self.assertFalse(optativa['requisitos_atendidos'])
+        self.assertNotIn(self.item_opt.pk, {d['id_item_matriz'] for d in lista})
+        visao = self.client.get(PROGRESSO).data
+        optativa_progresso = next(d for d in visao['disciplinas'] if d['id_item_matriz'] == self.item_opt.pk)
+        self.assertFalse(optativa_progresso['requisitos_atendidos'])
+        self.assertTrue(optativa_progresso['ofertada'])
         self.assertEqual(self.client.patch(f'{PROGRESSO}disciplinas/{self.item_base.pk}/', {'situacao': 'CURSADA'}, format='json').status_code, 409)
         self.assertEqual(self.client.patch(f'{PROGRESSO}optativas/{self.item_opt.pk}/', {'optativa_selecionada': True}, format='json').status_code, 200)
 
@@ -181,7 +219,7 @@ class OfertasAPITest(APITestCase):
             self.assertEqual(r.status_code, 400, r.data)
             self.assertEqual(self.client.get(rota).data, o)
         editada = self.client.patch(rota, {'revisao': o['revisao'], 'data_encerramento': prazo(),
-            'disciplinas': [{'id_disciplina': self.base.pk, 'encontros': [encontro(), encontro(3, '14:00', '16:00')]}]}, format='json')
+            'disciplinas': [{'id_disciplina': self.base.pk, 'encontros': [encontro(), encontro(3, '13:20', '15:00')]}]}, format='json')
         self.assertEqual(editada.status_code, 200, editada.data)
         self.assertEqual(editada.data['disciplinas'][0]['id_item_oferta'], o['disciplinas'][0]['id_item_oferta'])
         self.assertNotEqual(editada.data['revisao'], o['revisao'])
@@ -218,7 +256,7 @@ class PublicacaoConcorrenteTest(TransactionTestCase):
             o = Oferta.objects.create(id_curso=curso, id_criador_id=conta.pk, semestre_letivo='2027.1',
                                       data_encerramento=timezone.now() + timedelta(days=2))
             i = ItemOferta.objects.create(id_oferta=o, id_disciplina=disciplina)
-            Encontro.objects.create(id_item_oferta=i, dia_semana=1, horario_inicio='08:00', horario_fim='10:00')
+            Encontro.objects.create(id_item_oferta=i, dia_semana=1, horario_inicio='07:30', horario_fim='09:10')
             ofertas.append(o.pk)
         barreira = Barrier(2, timeout=15)
 
