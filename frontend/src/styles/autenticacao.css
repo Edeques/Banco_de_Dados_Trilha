@@ -424,3 +424,145 @@
 
   font-size: 0.82rem;
 }
+
+/* ==================================================
+   TRILHA — PADRONIZAÇÃO VISUAL
+   Login e Cadastro
+   ================================================== */
+
+/* Painel principal */
+.acesso-painel {
+ padding: 38px clamp(20px, 5vw, 34px);
+
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 16px;
+
+  background: var(--cor-superficie);
+
+  box-shadow:
+    0 20px 55px rgba(0, 55, 22, 0.14),
+    0 4px 12px rgba(0, 55, 22, 0.06);
+}
+
+/* Identidade Trilha */
+.acesso-marca {
+  gap: 12px;
+  margin-bottom: 26px;
+}
+
+.acesso-marca__simbolo {
+  flex-basis: 46px;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+}
+
+.acesso-marca__identidade h1 {
+  font-size: 1.65rem;
+  letter-spacing: -0.055em;
+}
+
+/* Formulário de login */
+.acesso-formulario--login {
+  gap: 16px;
+}
+
+/* Formulário de cadastro */
+.acesso-formulario--cadastro {
+  gap: 14px;
+}
+
+.acesso-titulo-formulario {
+  margin-bottom: 5px;
+  font-size: 1.3rem;
+  letter-spacing: -0.025em;
+}
+
+/* Campos de entrada */
+.acesso-formulario .campo-flutuante__entrada,
+.acesso-formulario .seletor-opcoes__controle {
+  min-height: 50px;
+  border-radius: 10px;
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease;
+}
+
+/* Botões */
+.botao.botao-acesso {
+  min-height: 48px;
+  border-radius: 10px;
+  box-shadow: 0 5px 14px
+    color-mix(in srgb, var(--cor-primaria) 20%, transparent);
+}
+
+.botao-acesso__interior {
+  min-height: 42px;
+  border-radius: 7px;
+}
+
+/* Alternância entre login e cadastro */
+.acesso-convite-cadastro,
+.acesso-alternar-formulario {
+  margin-top: 8px;
+  gap: 10px;
+}
+
+/* Melhor comportamento em telas pequenas */
+@media (max-width: 560px) {
+  .tela-acesso {
+    align-items: center;
+    padding: 20px 14px;
+    overflow-y: auto;
+  }
+
+  .acesso-painel {
+    width: 100%;
+    padding: 26px 20px;
+    border-radius: 14px;
+  }
+
+  .acesso-marca {
+    margin-bottom: 22px;
+  }
+}
+
+/* Acessibilidade */
+@media (prefers-reduced-motion: reduce) {
+  .acesso-formulario .campo-flutuante__entrada,
+  .acesso-formulario .seletor-opcoes__controle {
+    transition: none;
+  }
+}
+
+/* ==================================================
+   TRILHA — REFINAMENTO DO CADASTRO
+   ================================================== */
+
+.acesso-formulario--cadastro {
+  gap: 17px;
+}
+
+.acesso-formulario--cadastro .acesso-titulo-formulario {
+  margin-bottom: 7px;
+}
+
+.acesso-formulario--cadastro .seletor-opcoes {
+  gap: 7px;
+}
+
+.acesso-formulario--cadastro .aviso-acesso {
+  padding: 9px 12px;
+}
+
+.acesso-formulario--cadastro .acesso-alternar-formulario {
+  margin-top: 5px;
+}
+
+/* Ajuste para celulares */
+@media (max-width: 560px) {
+  .acesso-formulario--cadastro {
+    gap: 14px;
+  }
+}
