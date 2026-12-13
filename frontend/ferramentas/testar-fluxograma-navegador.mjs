@@ -95,7 +95,7 @@ function progresso() {
     const { situacao = 'A_CURSAR', optativa_selecionada = false } = historico[matrizAtiva][id] ?? {};
     const pendentes = reqs.filter(req => historico[matrizAtiva][req]?.situacao !== 'CURSADA');
     return {
-      id_item_matriz:id, id_disciplina:id, ofertada: !!ofertaSimulada?.disciplinas.some(d => d.id_disciplina === id), codigo, nome, semestre, tipo, ementa:'Ementa para teste.',
+      id_item_matriz:id, id_disciplina:id, ofertada: ofertaSimulada?.status === 'PUBLICADA' && ofertaSimulada.disciplinas.some(d => d.id_disciplina === id), codigo, nome, semestre, tipo, ementa:'Ementa para teste.',
       creditos:4, horas:id === 101 ? 0 : 60, min_creditos:0, pre_requisitos:reqs, pre_requisitos_pendentes:pendentes,
       creditos_para_requisitos:0, requisitos_atendidos:!pendentes.length, inconsistente:false, situacao, optativa_selecionada,
     };
@@ -241,8 +241,15 @@ const servidor = createServer(async (req, res) => {
       return json({ ...resumo, disciplinas }, 201);
     }
     case '/api/v1/ofertas/': {
-      if (papel === 'ALUNO') return json({ resultados: ofertaSimulada && ofertaSimulada.status === 'PUBLICADA' ? [{ ...ofertaSimulada, id_matriz_ativa: matrizAtiva,
-        disciplinas: ofertaSimulada.disciplinas.flatMap(d => { const p = progresso().disciplinas.find(i => i.id_item_matriz === d.id_disciplina); return p ? [{ ...d, id_item_matriz: p.id_item_matriz, situacao: p.situacao, requisitos_atendidos: p.requisitos_atendidos, tipo: p.tipo, creditos: p.creditos, semestre: p.semestre }] : []; }) }] : [] });
+      if (papel === 'ALUNO') {
+        if (ofertaSimulada?.status !== 'PUBLICADA') return json({ resultados: [] });
+        const elegiveis = progresso().disciplinas.filter(d => d.situacao === 'A_CURSAR' && d.requisitos_atendidos);
+        const disciplinas = ofertaSimulada.disciplinas.flatMap(d => {
+          const p = elegiveis.find(i => i.id_disciplina === d.id_disciplina);
+          return p ? [{ ...d, id_item_matriz: p.id_item_matriz, situacao: p.situacao, requisitos_atendidos: p.requisitos_atendidos, tipo: p.tipo, creditos: p.creditos, semestre: p.semestre }] : [];
+        });
+        return json({ resultados: [{ ...ofertaSimulada, id_matriz_ativa: matrizAtiva, disciplinas }] });
+      }
       return json({ resultados: ofertaSimulada ? [ofertaSimulada] : [] });
     }
     case '/api/v1/me/planejamentos/': return json({ resultados:[] });
@@ -390,7 +397,13 @@ try {
     }
     console.log(`${cadastro ? 'Cadastro' : 'Login'}: painel ${medicoes.join(', ')}; campos e seletores 46px, botões 44px, símbolo 40px`);
   }
-  function aparenciaAcesso() {
+  async function aparenciaAcesso() {
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    await aguardar(`Array.from(document.querySelectorAll('.botao-acesso'), botao =>
+      botao.getAnimations({ subtree: true }).every(animacao =>
+        !(animacao instanceof CSSTransition) || (!animacao.pending && animacao.playState !== 'running')
+      )
+    ).every(Boolean)`);
     return js(`Array.from(document.querySelectorAll('.botao-acesso'), botao => {
       const estilo = getComputedStyle(botao);
       const interior = getComputedStyle(botao.firstElementChild);
@@ -591,8 +604,8 @@ try {
   );
   const requisicoesAntesDasAbas = requisicoesAluno.length;
   await clique('Matrícula', navegacaoAluno);
-  await aguardar(`${g('#titulo-matricula')}.textContent.trim() === 'Matrícula' && ${g('.matricula-vazio')}`);
-  assert.match(await js(`${g('.matricula-vazio')}.textContent`), /Nenhum período de matrícula aberto/);
+  await aguardar(g('#titulo-sem-oferta'));
+  assert.equal(await js(`${g('#titulo-sem-oferta')}.textContent.trim()`), 'Nenhuma oferta publicada');
   assert.deepEqual(requisicoesAluno.slice(requisicoesAntesDasAbas), [{ metodo: 'GET', caminho: '/api/v1/ofertas/' }]);
   const requisicoesAntesPlanejar = requisicoesAluno.length;
   await clique('Planejar', navegacaoAluno);
@@ -602,32 +615,42 @@ try {
   assert.equal(await js(`!!${g('.tela-planejamentos')}`), false);
   await aguardar(`${g('nav button[aria-current="page"]')}.textContent.trim() === 'Planejar'`);
   assert.deepEqual(requisicoesAluno.slice(requisicoesAntesPlanejar), []);
-  // Uma oferta do curso contém itens da matriz atual e um de outra matriz.
+  // A oferta contém itens liberados, um bloqueado e um de outra matriz.
   ofertaSimulada = { id_oferta: 99, id_curso: 1, semestre_letivo: '2027.1', status: 'PUBLICADA',
-    data_publicacao: new Date().toISOString(), data_encerramento: new Date(Date.now() + 86400000).toISOString(), dia_encerramento: '2027-01-20', revisao: 'simulada',
-    disciplinas: [ [101, 'ALG01', 'Algoritmos', '08:00', '10:00'], [104, 'OPT01', 'Robótica', '14:00', '16:00'], [111, 'NOV01', 'Outra matriz', '08:00', '10:00'] ]
+    data_publicacao: new Date().toISOString(), dia_publicacao: '2027-01-19', data_encerramento: new Date(Date.now() + 86400000).toISOString(), dia_encerramento: '2027-01-20', revisao: 'simulada',
+    disciplinas: [ [101, 'ALG01', 'Algoritmos', '08:00', '10:00'], [103, 'BD01', 'Banco de dados', '08:00', '10:00'],
+      [105, 'OPT02', 'Interação Humano-Computador', '14:00', '16:00'], [111, 'NOV01', 'Outra matriz', '08:00', '10:00'] ]
       .map(([id, codigo, nome, horario_inicio, horario_fim]) => ({ id_item_oferta: id + 200, id_disciplina: id, codigo, nome,
         encontros: [{ id_encontro: id + 300, dia_semana: 1, horario_inicio, horario_fim }] })) };
   bloqueado = true;
   await clique('Matrícula', navegacaoAluno);
-  await aguardar(`document.querySelectorAll('.matricula-cartao').length === 2`);
-  assert.match(await js(`${g('.matricula-grade')}.textContent`), /Robótica/);
+  await aguardar(`document.querySelectorAll('.matricula-disciplina-cartao').length === 2`);
+  assert.match(await js(`${g('.matricula-grade')}.textContent`), /Interação Humano-Computador/);
+  assert.doesNotMatch(await js(`${g('.matricula-grade')}.textContent`), /Banco de dados/);
   assert.doesNotMatch(await js(`${g('.matricula-grade')}.textContent`), /Outra matriz/);
   await cliqueReal('#matricula-turno');
   await clique('Manhã', '.seletor-opcoes__opcao');
-  await aguardar(`document.querySelectorAll('.matricula-cartao').length === 1 && ${g('.matricula-grade')}.textContent.includes('Algoritmos')`);
+  await aguardar(`document.querySelectorAll('.matricula-disciplina-cartao').length === 1 && ${g('.matricula-grade')}.textContent.includes('Algoritmos')`);
   await cliqueReal('#matricula-turno');
   await clique('Tarde', '.seletor-opcoes__opcao');
-  await aguardar(`document.querySelectorAll('.matricula-cartao').length === 1 && ${g('.matricula-grade')}.textContent.includes('Robótica')`);
+  await aguardar(`document.querySelectorAll('.matricula-disciplina-cartao').length === 1 && ${g('.matricula-grade')}.textContent.includes('Interação Humano-Computador')`);
   await cliqueReal('#matricula-turno');
   await clique('Todos os turnos', '.seletor-opcoes__opcao');
-  await aguardar(`document.querySelectorAll('.matricula-cartao').length === 2`);
+  await aguardar(`document.querySelectorAll('.matricula-disciplina-cartao').length === 2`);
   await clique('Fluxograma', navegacaoAluno);
-  await aguardar(`${g('[data-disciplina-id="101"] .fluxo-ofertada')} && !${g('[data-disciplina-id="102"] .fluxo-ofertada')}`);
+  const tagLiberada = g('[data-disciplina-id="101"] .fluxo-ofertada');
+  const cartaoLiberado = g('[data-disciplina-id="101"] .fluxo-cartao__interior');
+  const tagBloqueada = g('[data-disciplina-id="103"] .fluxo-ofertada');
+  const cartaoBloqueado = g('[data-disciplina-id="103"] .fluxo-cartao__interior');
+  await aguardar(`${tagLiberada} && ${tagBloqueada} && !${g('[data-disciplina-id="102"] .fluxo-ofertada')} &&
+    getComputedStyle(${cartaoLiberado}).backgroundColor === getComputedStyle(${tagLiberada}).backgroundColor`);
+  assert.equal(await js(`getComputedStyle(${cartaoBloqueado}).backgroundColor`), 'rgb(253, 227, 227)');
   ofertaSimulada = null;
   bloqueado = false;
   await clique('Matrícula', navegacaoAluno);
-  await aguardar(g('.matricula-vazio'));
+  await aguardar(g('#titulo-sem-oferta'));
+  await clique('Fluxograma', navegacaoAluno);
+  await aguardar(`${cartaoLiberado} && !${tagLiberada} && getComputedStyle(${cartaoLiberado}).backgroundColor === 'rgb(255, 255, 255)'`);
   console.log('Oferta da matriz ativa, optativa não selecionada, filtros de turno e marca visual no fluxograma');
   await clique('Perfil', navegacaoAluno);
   await aguardar(`${g('#titulo-cracha')}.textContent.trim() === 'Aluno'`);
@@ -745,7 +768,7 @@ try {
   await aguardar(`!${g('[data-disciplina-id="104"]')}`);
   await aguardar(`${g('.fluxo-optativas__barra i')}.style.width === '0%'`);
   bloqueado = false;
-  await clique('Atualizar dados', '.fluxo-aviso button');
+  await js(`window.dispatchEvent(new Event('focus'))`);
   await aguardar(`!${g('.fluxo-aviso')}`);
   await clique('Perfil', 'nav button');
   await aguardar(`${g('.perfil-cracha__progresso')}.textContent.includes('4 créditos concluídos · 0 h')`);
@@ -958,7 +981,7 @@ try {
   await aguardar(`${g('[role=alert]')}.textContent.includes('Não foi possível confirmar')`);
   assert.equal(await js(`!!${g('button[type=submit]')}`), false);
   assert.ok(await js(`${g('#matriz-titulo')}.value === 'Rascunho com resposta perdida' && ${g('.botao-voltar')}.disabled`));
-  await clique('Atualizar dados');
+  await clique('Consultar novamente');
   await aguardar(`${g(grupoRascunhos)}.textContent.includes('Rascunho com resposta perdida')`);
   assert.deepEqual(criacoes[1], { titulo: 'Rascunho com resposta perdida', ano: 2029, qtd_optativas_necessarias: 3 });
   assert.equal(criacoes.length, 2);
@@ -1107,7 +1130,7 @@ try {
   await clique('Salvar alterações', 'button[type=submit]');
   await aguardar(`${g('[role=alert]')}.textContent.includes('Conflito simulado.')`);
   assert.ok(await js(`${g('.botao-voltar')}.disabled`));
-  await clique('Atualizar dados');
+  await clique('Consultar novamente');
   await aguardar(`${g('#coord-titulo')}.textContent === 'Currículo alterado no servidor' && ${g('form button[type=submit]')}`);
   assert.equal(await js(`${g('#matriz-titulo')}.value`), 'Rascunho local');
   await clique('Salvar alterações', 'button[type=submit]');

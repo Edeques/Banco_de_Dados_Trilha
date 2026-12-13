@@ -2,13 +2,18 @@ from django.db import models
 from django.db.models import Q, F, UniqueConstraint, CheckConstraint
 
 
+STATUS_OCUPAM_PERIODO = ('AGENDADA', 'PUBLICADA')
+SITUACOES_OFERTA = [
+    ('RASCUNHO', 'Rascunho'),
+    ('AGENDADA', 'Agendada'),
+    ('PUBLICADA', 'Publicada'),
+    ('ENCERRADA', 'Encerrada'),
+    ('CANCELADA', 'Cancelada'),
+]
+
+
 class Oferta(models.Model):
-    STATUS_CHOICES = [
-        ('RASCUNHO', 'Rascunho'),
-        ('PUBLICADA', 'Publicada'),
-        ('ENCERRADA', 'Encerrada'),
-        ('CANCELADA', 'Cancelada'),
-    ]
+    STATUS_CHOICES = SITUACOES_OFERTA
     id_oferta = models.AutoField(primary_key=True, db_column='id_oferta')
     id_curso = models.ForeignKey('cursos.Curso', on_delete=models.PROTECT, db_column='id_curso')
     id_criador = models.ForeignKey('usuarios.Coordenador', on_delete=models.PROTECT, db_column='id_criador')
@@ -16,15 +21,20 @@ class Oferta(models.Model):
     data_publicacao = models.DateTimeField(null=True, blank=True)
     data_encerramento = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='RASCUNHO')
+    cancelada_antes_do_inicio = models.BooleanField(default=False, db_default=False)
     criada_em = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         db_table = 'oferta'
         constraints = [
+            CheckConstraint(
+                condition=Q(status__in=tuple(estado for estado, _ in SITUACOES_OFERTA)),
+                name='oferta_status_check',
+            ),
             UniqueConstraint(
                 fields=['id_curso'],
-                condition=Q(status='PUBLICADA'),
-                name='uq_oferta_publicada_curso'
+                condition=Q(status__in=STATUS_OCUPAM_PERIODO),
+                name='uq_oferta_agendada_publicada_curso'
             )
         ]
 

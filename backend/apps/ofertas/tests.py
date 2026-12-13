@@ -1,10 +1,11 @@
 """US-05/11/12: executar somente em banco de teste isolado."""
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import date, timedelta
 from threading import Barrier
 from unittest import skipUnless
+from unittest.mock import patch
 
-from django.db import close_old_connections, connection, connections
+from django.db import IntegrityError, close_old_connections, connection, connections, transaction
 from django.test import SimpleTestCase, TransactionTestCase
 from django.utils import timezone
 from rest_framework.test import APITestCase
@@ -44,14 +45,19 @@ def encontro(dia=1, inicio='07:30', fim='09:10'):
     return {'dia_semana': dia, 'horario_inicio': inicio, 'horario_fim': fim}
 
 
+def dia(dias=0):
+    return timezone.localdate() + timedelta(days=dias)
+
+
 def prazo():
-    return (timezone.localdate() + timedelta(days=3)).isoformat()
+    return dia(3).isoformat()
 
 
 class RegrasOfertaTest(SimpleTestCase):
     def test_data_civil_encerra_no_inicio_do_dia_seguinte_em_fortaleza(self):
-        from datetime import date
+        inicio = gestao.inicio_data(date(2027, 1, 20))
         limite = gestao.limite_data(date(2027, 1, 20))
+        self.assertEqual(inicio.isoformat(), '2027-01-20T00:00:00-03:00')
         self.assertEqual(limite.isoformat(), '2027-01-21T00:00:00-03:00')
         self.assertEqual(gestao.dia_final(limite), '2027-01-20')
 
@@ -79,6 +85,7 @@ class OfertasAPITest(APITestCase):
         cls.matriz2 = Matriz.objects.create(id_curso=cls.curso, titulo='Outra', ano=2027, status='VIGENTE')
         cls.matriz_rascunho = Matriz.objects.create(id_curso=cls.curso, titulo='Em preparação', ano=2028, status='RASCUNHO')
         cls.matriz_arquivada = Matriz.objects.create(id_curso=cls.curso, titulo='Antiga', ano=2015, status='ARQUIVADA')
+        cls.matriz_externa = Matriz.objects.create(id_curso=cls.outro, titulo='Externa', ano=2026, status='VIGENTE')
         cls.aluno = aluno(cls.curso, cls.matriz, 'aluno-oferta@example.invalid')
         cls.aluno2 = aluno(cls.curso, cls.matriz2, 'aluno2-oferta@example.invalid')
         cls.base = Disciplina.objects.create(id_curso=cls.curso, codigo='ALG', nome='Algoritmos')
@@ -93,13 +100,15 @@ class OfertasAPITest(APITestCase):
         cls.item_exclusivo = item(cls.matriz2, cls.exclusiva)
         item(cls.matriz_rascunho, cls.somente_rascunho)
         item(cls.matriz_arquivada, cls.somente_arquivada)
+        item(cls.matriz_externa, cls.externa)
         PreRequisito.objects.create(id_item_dependente=cls.item_opt, id_item_requisito=cls.item_base)
 
     def setUp(self):
         self.client.force_authenticate(self.coord)
 
     def dados(self, disciplinas=None, **extras):
-        return {'semestre_letivo': '2027.1', 'data_encerramento': prazo(), 'disciplinas': disciplinas if disciplinas is not None else [
+        return {'semestre_letivo': '2027.1', 'data_publicacao': dia().isoformat(),
+                'data_encerramento': prazo(), 'disciplinas': disciplinas if disciplinas is not None else [
             {'id_disciplina': self.base.pk, 'encontros': [encontro()]},
         ], **extras}
 
@@ -157,7 +166,8 @@ class OfertasAPITest(APITestCase):
     def test_publicacao_unica_rascunhos_concorrentes_e_historico(self):
         primeira, segunda = self.criar(), self.criar()
         primeira = self.publicar(primeira)
-        self.assertIsNotNone(primeira['data_publicacao'])
+        self.assertEqual(primeira['status'], 'PUBLICADA')
+        self.assertEqual(primeira['dia_publicacao'], dia().isoformat())
         self.publicar(segunda, 409)
         terceira = self.criar()
         self.assertEqual(terceira['status'], 'RASCUNHO')
@@ -173,6 +183,107 @@ class OfertasAPITest(APITestCase):
         self.assertEqual(self.client.delete(rota).status_code, 409)
         self.publicar(segunda)
 
+    def test_rascunho_pode_salvar_datas_incompletas_mas_agendamento_exige_periodo_valido(self):
+        for datas, campo in (
+            ({'data_publicacao': None}, 'data_publicacao'),
+            ({'data_publicacao': dia(-1).isoformat()}, 'data_publicacao'),
+            ({'data_encerramento': None}, 'data_encerramento'),
+            ({'data_publicacao': dia(2).isoformat(), 'data_encerramento': dia(1).isoformat()}, 'data_encerramento'),
+        ):
+            with self.subTest(datas=datas):
+                rascunho = self.criar(self.dados(**datas))
+                self.assertIn(campo, self.publicar(rascunho, 400))
+                self.assertEqual(Oferta.objects.get(pk=rascunho['id_oferta']).status, 'RASCUNHO')
+
+    def test_edicao_de_agendada_pode_publicar_hoje_e_exige_oferta_completa(self):
+        rascunho = self.criar(self.dados(data_publicacao=dia(1).isoformat()))
+        agendada = self.publicar(rascunho)
+        rota = f'{ROTA}{agendada["id_oferta"]}/'
+        self.assertEqual(agendada['status'], 'AGENDADA')
+        self.assertEqual(agendada['dia_publicacao'], dia(1).isoformat())
+        self.assertEqual(self.client.delete(rota).status_code, 409)
+        self.publicar(self.criar(), 409)
+
+        for dados in ({'data_publicacao': None}, {'data_encerramento': None}, {'disciplinas': []}):
+            resposta = self.client.patch(rota, {**dados, 'revisao': agendada['revisao']}, format='json')
+            self.assertEqual(resposta.status_code, 400, resposta.data)
+        item_oferta = agendada['disciplinas'][0]
+        rota_encontro = f'{rota}disciplinas/{item_oferta["id_item_oferta"]}/encontros/{item_oferta["encontros"][0]["id_encontro"]}/'
+        self.assertEqual(self.client.delete(rota_encontro).status_code, 400)
+        self.assertEqual(self.client.get(rota).data, agendada)
+        resposta = self.client.patch(rota, {
+            'data_publicacao': dia().isoformat(), 'revisao': agendada['revisao'],
+        }, format='json')
+        self.assertEqual(resposta.status_code, 200, resposta.data)
+        self.assertEqual(resposta.data['status'], 'PUBLICADA')
+        self.assertEqual(resposta.data['dia_publicacao'], dia().isoformat())
+        self.assertEqual(self.client.patch(rota, {
+            'data_publicacao': dia(1).isoformat(),
+        }, format='json').status_code, 409)
+
+    def test_antes_do_inicio_nao_exibe_nem_bloqueia_e_o_ultimo_dia_e_inclusivo(self):
+        dia_programado = date(2027, 1, 10)
+        inicio = gestao.inicio_data(dia_programado)
+        fim = gestao.limite_data(dia_programado)
+        instante = timedelta(microseconds=1)
+        rota_matriz = '/api/v1/me/matriz-ativa/'
+        with patch.object(timezone, 'now', return_value=inicio - instante):
+            agendada = self.publicar(self.criar(self.dados(
+                data_publicacao=dia_programado.isoformat(), data_encerramento=dia_programado.isoformat(),
+            )))
+            self.assertEqual(agendada['status'], 'AGENDADA')
+            self.client.force_authenticate(self.aluno)
+            self.assertEqual(self.client.get(ROTA).data['resultados'], [])
+            self.assertEqual(self.client.get(f'{ROTA}{agendada["id_oferta"]}/').status_code, 404)
+            self.assertFalse(self.client.get(PROGRESSO).data['bloqueado_por_oferta'])
+            self.assertEqual(self.client.patch(rota_matriz, {
+                'id_matriz_anterior': self.matriz.pk, 'id_matriz_ativa': self.matriz2.pk,
+            }, format='json').status_code, 200)
+
+        with patch.object(timezone, 'now', return_value=inicio):
+            progresso = f'{PROGRESSO}disciplinas/{self.item_base2.pk}/'
+            self.assertEqual(self.client.patch(progresso, {'situacao': 'CURSADA'}, format='json').status_code, 409)
+            self.assertEqual(Oferta.objects.get(pk=agendada['id_oferta']).status, 'PUBLICADA')
+            self.assertEqual(self.client.patch(rota_matriz, {
+                'id_matriz_anterior': self.matriz2.pk, 'id_matriz_ativa': self.matriz.pk,
+            }, format='json').status_code, 409)
+        with patch.object(timezone, 'now', return_value=fim - instante):
+            disponiveis = self.client.get(ROTA).data['resultados']
+            self.assertEqual([o['id_oferta'] for o in disponiveis], [agendada['id_oferta']])
+        with patch.object(timezone, 'now', return_value=fim):
+            self.assertEqual(self.client.get(ROTA).data['resultados'], [])
+            self.assertEqual(Oferta.objects.get(pk=agendada['id_oferta']).status, 'ENCERRADA')
+            self.assertEqual(self.client.patch(progresso, {'situacao': 'CURSADA'}, format='json').status_code, 200)
+
+    def test_primeira_consulta_apos_o_fim_encerra_agendada_sem_expor_ao_aluno(self):
+        data = date(2027, 1, 10)
+        with patch.object(timezone, 'now', return_value=gestao.inicio_data(data) - timedelta(days=1)):
+            agendada = self.publicar(self.criar(self.dados(
+                data_publicacao=data.isoformat(), data_encerramento=data.isoformat(),
+            )))
+        self.client.force_authenticate(self.aluno)
+        with patch.object(timezone, 'now', return_value=gestao.limite_data(data)):
+            self.assertEqual(self.client.get(ROTA).data['resultados'], [])
+            self.assertEqual(Oferta.objects.get(pk=agendada['id_oferta']).status, 'ENCERRADA')
+
+    def test_cancelamento_de_agendada_preserva_datas_e_libera_ultima_matriz(self):
+        dados = self.dados([{'id_disciplina': self.exclusiva.pk, 'encontros': [encontro()]}],
+                           data_publicacao=dia(1).isoformat())
+        agendada = self.publicar(self.criar(dados))
+        rota_matriz = f'/api/v1/matrizes/gestao/{self.matriz2.pk}/'
+        rota_item = f'{rota_matriz}disciplinas/{self.item_exclusivo.pk}/'
+        self.assertEqual(self.client.delete(rota_item).status_code, 409)
+        self.assertEqual(self.client.post(f'{rota_matriz}arquivamento/').status_code, 409)
+        rota = f'{ROTA}{agendada["id_oferta"]}/'
+        cancelada = self.client.post(f'{rota}cancelamento/', {'revisao': agendada['revisao']}, format='json')
+        self.assertEqual(cancelada.status_code, 200, cancelada.data)
+        self.assertEqual(cancelada.data['status'], 'CANCELADA')
+        self.assertEqual(cancelada.data['dia_publicacao'], agendada['dia_publicacao'])
+        self.assertEqual(cancelada.data['disciplinas'], agendada['disciplinas'])
+        self.assertEqual(self.client.delete(rota).status_code, 409)
+        self.assertEqual(self.client.delete(rota_item).status_code, 200)
+        self.assertEqual(self.publicar(self.criar())['status'], 'PUBLICADA')
+
     def test_isolamento_por_curso_matriz_optativa_e_bloqueio_academico(self):
         o = self.criar(self.dados([{'id_disciplina': d.pk, 'encontros': [encontro()]}
             for d in (self.base, self.opt, self.exclusiva)]))
@@ -187,8 +298,10 @@ class OfertasAPITest(APITestCase):
         self.publicar(outra)
         self.client.force_authenticate(self.coord)
         self.publicar(o)
-        for conta, matriz, ids in ((self.aluno, self.matriz, {self.item_base.pk}),
-                                  (self.aluno2, self.matriz2, {self.item_base2.pk, self.item_exclusivo.pk})):
+        for conta, matriz, ids, bloqueadas in (
+            (self.aluno, self.matriz, {self.item_base.pk}, {self.item_opt.pk}),
+            (self.aluno2, self.matriz2, {self.item_base2.pk, self.item_exclusivo.pk}, set()),
+        ):
             self.client.force_authenticate(conta)
             lista = self.client.get(ROTA).data['resultados']
             self.assertEqual(len(lista), 1)
@@ -199,7 +312,7 @@ class OfertasAPITest(APITestCase):
             self.assertTrue(all(d['situacao'] == 'A_CURSAR' and d['requisitos_atendidos'] for d in lista[0]['disciplinas']))
             visao = self.client.get(PROGRESSO).data
             self.assertTrue(visao['bloqueado_por_oferta'])
-            self.assertEqual({d['id_item_matriz'] for d in visao['disciplinas'] if d['ofertada']}, ids)
+            self.assertEqual({d['id_item_matriz'] for d in visao['disciplinas'] if d['ofertada']}, ids | bloqueadas)
         self.client.force_authenticate(self.aluno)
         lista = self.client.get(ROTA).data['resultados'][0]['disciplinas']
         self.assertNotIn(self.item_opt.pk, {d['id_item_matriz'] for d in lista})
@@ -247,14 +360,17 @@ class OfertasAPITest(APITestCase):
 
 @skipUnless(connection.vendor == 'postgresql', 'Concorrência precisa de PostgreSQL isolado.')
 class PublicacaoConcorrenteTest(TransactionTestCase):
-    def test_duas_publicacoes_no_mesmo_curso_tem_apenas_um_sucesso(self):
+    def test_dois_agendamentos_no_mesmo_curso_tem_apenas_um_sucesso(self):
         curso = Curso.objects.create(codigo='CONCOF', nome='Concorrência')
         contas = [coordenador(curso, f'coord{i}@example.invalid') for i in range(2)]
         disciplina = Disciplina.objects.create(id_curso=curso, codigo='ALG', nome='Algoritmos')
+        matriz = Matriz.objects.create(id_curso=curso, titulo='Vigente', ano=2027, status='VIGENTE')
+        item(matriz, disciplina)
         ofertas = []
         for conta in contas:
             o = Oferta.objects.create(id_curso=curso, id_criador_id=conta.pk, semestre_letivo='2027.1',
-                                      data_encerramento=timezone.now() + timedelta(days=2))
+                                      data_publicacao=gestao.inicio_data(dia(1)),
+                                      data_encerramento=gestao.limite_data(dia(2)))
             i = ItemOferta.objects.create(id_oferta=o, id_disciplina=disciplina)
             Encontro.objects.create(id_item_oferta=i, dia_semana=1, horario_inicio='07:30', horario_fim='09:10')
             ofertas.append(o.pk)
@@ -274,4 +390,6 @@ class PublicacaoConcorrenteTest(TransactionTestCase):
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             self.assertEqual(sorted(pool.map(publicar, range(2))), [200, 409])
-        self.assertEqual(Oferta.objects.filter(id_curso=curso, status='PUBLICADA').count(), 1)
+        self.assertEqual(Oferta.objects.filter(id_curso=curso, status='AGENDADA').count(), 1)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Oferta.objects.filter(id_curso=curso, status='RASCUNHO').update(status='PUBLICADA')

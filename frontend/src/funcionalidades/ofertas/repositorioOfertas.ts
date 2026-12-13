@@ -5,6 +5,7 @@ import { invalidarCacheGestaoMatrizes } from '../coordenacao/repositorioMatrizes
 import { confirmarPerfilAluno, obterContextoAcademico, obterEstadoSessao, obterIdentidadeSessao, observarSessao, requisitarAutenticado } from '../autenticacao/sessao';
 import type { PerfilAluno } from '../autenticacao/tipos';
 import { revalidarAposConsultaOferta } from '../progresso/servicos/repositorioProgresso';
+import { SITUACOES } from './regrasOfertas';
 import type { CatalogoOferta, DadosOferta, OfertaAluno, OfertaCoordenacao } from './tipos';
 
 const BASE = '/ofertas/';
@@ -22,7 +23,7 @@ observarSessao(() => {
 
 function validarOfertas<T extends OfertaCoordenacao | OfertaAluno>(resposta: { resultados: T[] }, curso: number, papel: string): T[] {
   if (!Array.isArray(resposta?.resultados) || resposta.resultados.some(o => !Number.isSafeInteger(o.id_oferta) || o.id_curso !== curso ||
-    !['RASCUNHO', 'PUBLICADA', 'ENCERRADA', 'CANCELADA'].includes(o.status) || !Array.isArray(o.disciplinas) ||
+    !Object.hasOwn(SITUACOES, o.status) || !Array.isArray(o.disciplinas) ||
     (papel === 'ALUNO' && (o.status !== 'PUBLICADA' || !('id_matriz_ativa' in o) || !Number.isSafeInteger(o.id_matriz_ativa))) || (papel === 'COORDENADOR' && !('revisao' in o)))) {
     throw new Error('A API retornou ofertas inválidas.');
   }

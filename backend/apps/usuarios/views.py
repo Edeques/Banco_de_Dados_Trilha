@@ -25,6 +25,8 @@ from .serializers import (
     TrocaMatrizAtivaSerializer,
 )
 
+from apps.ofertas.servicos import sincronizar_ofertas
+
 from .permissoes import SomenteAluno, UsuarioTrilhaAutenticado, obter_papel_da_requisicao
 from .vinculo_academico import trocar_matriz_ativa
 from .excecoes import ConflitoEmail
@@ -161,6 +163,7 @@ class MatrizAtivaView(APIView):
     def patch(self, request):
         serializador = TrocaMatrizAtivaSerializer(data=request.data)
         serializador.is_valid(raise_exception=True)
+        sincronizar_ofertas(request.user.id_curso_id)
         aluno = trocar_matriz_ativa(request.user, **serializador.validated_data)
         resposta = PerfilUsuarioSerializer(request.user, context={'papel': 'ALUNO', 'aluno': aluno})
         return Response(resposta.data)

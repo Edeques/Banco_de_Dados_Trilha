@@ -1,7 +1,7 @@
 import type { SituacaoMatriz } from '../curriculo/situacoesMatriz';
 import type { SituacaoDisciplina } from '../progresso/modelo/tipos';
 
-export type SituacaoOferta = 'RASCUNHO' | 'PUBLICADA' | 'ENCERRADA' | 'CANCELADA';
+export type SituacaoOferta = 'RASCUNHO' | 'AGENDADA' | 'PUBLICADA' | 'ENCERRADA' | 'CANCELADA';
 export interface DadosEncontro {
   dia_semana: number;
   horario_inicio: string;
@@ -33,6 +33,7 @@ export interface OfertaBase<T extends ItemOferta> {
   semestre_letivo: string;
   status: SituacaoOferta;
   data_publicacao: string | null;
+  dia_publicacao: string | null;
   data_encerramento: string | null;
   dia_encerramento: string | null;
   disciplinas: T[];
@@ -41,6 +42,7 @@ export interface OfertaCoordenacao extends OfertaBase<ItemOferta> { revisao: str
 export interface OfertaAluno extends OfertaBase<ItemOfertaAluno> { id_matriz_ativa: number }
 export interface DadosOferta {
   semestre_letivo: string;
+  data_publicacao?: string | null;
   data_encerramento: string | null;
   disciplinas: DadosItemOferta[];
   revisao?: string;

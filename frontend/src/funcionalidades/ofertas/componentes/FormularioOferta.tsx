@@ -5,7 +5,7 @@ import { CampoFlutuante } from '../../../componentes/CampoFlutuante';
 import { DialogoTrilha } from '../../../componentes/DialogoTrilha';
 import { NotificacaoTemporaria } from '../../../componentes/NotificacaoTemporaria';
 import {
-  aplicarMascaraDataCivil, criarEncontrosUece, dataCivilAnteriorAHoje, dataCivilParaIso,
+  aplicarMascaraDataCivil, criarEncontrosUece, dataCivilParaIso,
   DIAS, HORARIOS_UECE, isoParaDataCivil, obterHorarioUece, validarDadosOferta,
   type HorarioUece, type TurnoHorario,
 } from '../regrasOfertas';
@@ -60,29 +60,30 @@ function agruparEncontros(encontros: DadosEncontro[]): GrupoEncontro[] {
 }
 
 export function FormularioOferta({ catalogo, oferta, ocupado, bloqueado, erro, aoSalvar, aoVoltar }: Props) {
-  const [dados, definirDados] = useState<DadosOferta>(() => ({
+  const [dados, definirDados] = useState<Omit<DadosOferta, 'data_publicacao' | 'data_encerramento'>>(() => ({
     semestre_letivo: oferta?.semestre_letivo ?? '',
-    data_encerramento: oferta?.dia_encerramento ?? null,
     disciplinas: oferta?.disciplinas.map(i => ({
       id_disciplina: i.id_disciplina,
       encontros: i.encontros.map(({ dia_semana, horario_inicio, horario_fim }) => ({ dia_semana, horario_inicio, horario_fim })),
     })) ?? [],
     ...(oferta ? { revisao: oferta.revisao } : {}),
   }));
-  const [dataTexto, definirDataTexto] = useState(() => isoParaDataCivil(oferta?.dia_encerramento ?? null));
+  const [inicioTexto, definirInicioTexto] = useState(() => isoParaDataCivil(oferta?.dia_publicacao ?? null));
+  const [fimTexto, definirFimTexto] = useState(() => isoParaDataCivil(oferta?.dia_encerramento ?? null));
   const [agenda, definirAgenda] = useState<Record<number, AgendaEncontro>>({});
   const [editoresAbertos, definirEditoresAbertos] = useState<number[]>([]);
   const [busca, definirBusca] = useState('');
   const [aviso, definirAviso] = useState<{ id: number; mensagem: string } | null>(null);
   const [confirmarSaida, definirConfirmarSaida] = useState(false);
   const publicada = oferta?.status === 'PUBLICADA';
+  const situacao = publicada ? 'PUBLICADA' : oferta?.status === 'AGENDADA' ? 'AGENDADA' : 'RASCUNHO';
   const desabilitado = ocupado || bloqueado;
-  const [inicial] = useState(() => JSON.stringify({ dados, dataTexto }));
+  const [inicial] = useState(() => JSON.stringify({ dados, inicioTexto, fimTexto }));
   const selecionadas = useMemo(() => new Set(dados.disciplinas.map(i => i.id_disciplina)), [dados.disciplinas]);
   const porId = useMemo(() => new Map(catalogo.disciplinas.map(d => [d.id_disciplina, d])), [catalogo]);
   const normalizar = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
   const visiveis = catalogo.disciplinas.filter(d => normalizar(`${d.codigo} ${d.nome}`).includes(normalizar(busca.trim())));
-  const modificada = JSON.stringify({ dados, dataTexto }) !== inicial;
+  const modificada = JSON.stringify({ dados, inicioTexto, fimTexto }) !== inicial;
 
   useEffect(() => {
     if (erro) definirAviso(anterior => ({ id: (anterior?.id ?? 0) + 1, mensagem: erro }));
@@ -154,17 +155,18 @@ export function FormularioOferta({ catalogo, oferta, ocupado, bloqueado, erro, a
   function salvar(evento: React.FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     if (desabilitado) return;
-    if (dataTexto && !dataCivilParaIso(dataTexto)) {
+    const inicio = dataCivilParaIso(inicioTexto);
+    const fim = dataCivilParaIso(fimTexto);
+    if (inicioTexto && !inicio) {
+      avisar('Informe uma data de início válida no formato DD/MM/AAAA.');
+      return;
+    }
+    if (fimTexto && !fim) {
       avisar('Informe uma data de encerramento válida no formato DD/MM/AAAA.');
       return;
     }
-    const data = dataCivilParaIso(dataTexto);
-    if (publicada && data && dataCivilAnteriorAHoje(data)) {
-      avisar('Informe uma data de encerramento igual ou posterior ao dia de hoje.');
-      return;
-    }
-    const dadosSalvar = { ...dados, data_encerramento: data };
-    const falha = validarDadosOferta(dadosSalvar, !!publicada);
+    const dadosSalvar = { ...dados, data_encerramento: fim, ...(!publicada ? { data_publicacao: inicio } : {}) };
+    const falha = validarDadosOferta(dadosSalvar, situacao);
     if (falha) {
       avisar(falha);
       return;
@@ -184,13 +186,12 @@ export function FormularioOferta({ catalogo, oferta, ocupado, bloqueado, erro, a
           <CampoFlutuante id="oferta-semestre" rotulo="Semestre letivo" value={dados.semestre_letivo} required pattern="[0-9]{4}\.[12]" maxLength={6}
             disabled={desabilitado || publicada} aria-invalid={!/^\d{4}\.[12]$/.test(dados.semestre_letivo) && !!dados.semestre_letivo}
             onChange={e => definirDados(a => ({ ...a, semestre_letivo: e.target.value }))} />
-          <CampoFlutuante id="oferta-encerramento" rotulo="Data de encerramento" value={dataTexto} disabled={desabilitado}
-            inputMode="numeric" autoComplete="off" maxLength={10} aria-invalid={!!dataTexto && !dataCivilParaIso(dataTexto)}
-            onChange={e => {
-              const texto = aplicarMascaraDataCivil(e.target.value);
-              definirDataTexto(texto);
-              definirDados(a => ({ ...a, data_encerramento: dataCivilParaIso(texto) }));
-            }} />
+          <CampoFlutuante id="oferta-inicio" rotulo="Data de início" value={inicioTexto} disabled={desabilitado || publicada}
+            inputMode="numeric" autoComplete="off" maxLength={10} aria-invalid={!!inicioTexto && !dataCivilParaIso(inicioTexto)}
+            onChange={e => definirInicioTexto(aplicarMascaraDataCivil(e.target.value))} />
+          <CampoFlutuante id="oferta-encerramento" rotulo="Data de encerramento" value={fimTexto} disabled={desabilitado}
+            inputMode="numeric" autoComplete="off" maxLength={10} aria-invalid={!!fimTexto && !dataCivilParaIso(fimTexto)}
+            onChange={e => definirFimTexto(aplicarMascaraDataCivil(e.target.value))} />
         </div>
       </section>
 
@@ -318,7 +319,7 @@ export function FormularioOferta({ catalogo, oferta, ocupado, bloqueado, erro, a
         </section>
       </div>
       <div className="oferta-acoes oferta-acoes--fixas">
-        <Botao type="submit" disabled={desabilitado}>{publicada ? 'Salvar alterações' : 'Salvar rascunho'}</Botao>
+        <Botao type="submit" disabled={desabilitado}>{situacao === 'RASCUNHO' ? 'Salvar rascunho' : 'Salvar alterações'}</Botao>
       </div>
     </form>
 
