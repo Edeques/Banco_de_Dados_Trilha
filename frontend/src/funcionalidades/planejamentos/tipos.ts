@@ -35,7 +35,6 @@ export interface AvisoDisciplinaSimulacaoApi {
 export interface DisciplinaSimuladaPlanejamentoApi {
   id_item_planejamento: number;
   id_item_matriz: number;
-  ja_cursada: boolean;
   requisitos_atendidos: boolean;
   pre_requisitos_pendentes: number[];
   min_creditos: number;
@@ -56,7 +55,6 @@ export interface SemestreSimuladoPlanejamentoApi {
 }
 
 export interface SimulacaoPlanejamentoApi {
-  creditos_reais_concluidos: number;
   creditos_projetados: number;
   novos_creditos_projetados: number;
   horas_projetadas: number;

@@ -56,13 +56,10 @@ class SimulacaoPlanejamentoTest(SimpleTestCase):
             ],
         }
 
-    def simular(self, semestres, cursadas=None):
+    def simular(self, semestres):
         return simular_planejamento(
             itens=self.itens,
             requisitos=self.requisitos,
-            cursadas_reais=(
-                cursadas if cursadas is not None else set()
-            ),
             semestres=semestres,
             meta_optativas=3,
         )
@@ -99,17 +96,16 @@ class SimulacaoPlanejamentoTest(SimpleTestCase):
         self.assertEqual(resultado['creditos_projetados'], 6)
 
     # CT-03
-    def test_pre_requisito_ja_cursado(self):
-        resultado = self.simular(
-            [self.criar_semestre(1, 3)],
-            cursadas={1},
-        )
+    def test_pre_requisito_fora_do_planejamento_permanece_pendente(self):
+        resultado = self.simular([
+            self.criar_semestre(1, 3),
+        ])
 
         disciplina = self.obter_disciplina(resultado, 3)
 
-        self.assertTrue(disciplina['requisitos_atendidos'])
-        self.assertEqual(resultado['creditos_reais_concluidos'], 6)
-        self.assertEqual(resultado['creditos_projetados'], 12)
+        self.assertFalse(disciplina['requisitos_atendidos'])
+        self.assertEqual(disciplina['pre_requisitos_pendentes'], [1])
+        self.assertEqual(resultado['creditos_projetados'], 0)
 
     # CT-04
     def test_pre_requisito_em_semestre_anterior(self):
@@ -213,18 +209,15 @@ class SimulacaoPlanejamentoTest(SimpleTestCase):
         )
 
     # CT-10
-    def test_disciplina_ja_cursada_sem_duplicar_creditos(self):
-        resultado = self.simular(
-            [self.criar_semestre(1, 1, 3)],
-            cursadas={1},
-        )
+    def test_creditos_projetados_contam_apenas_itens_do_plano(self):
+        resultado = self.simular([
+            self.criar_semestre(1, 1),
+        ])
 
         disciplina = self.obter_disciplina(resultado, 1)
 
-        self.assertTrue(disciplina['ja_cursada'])
         self.assertTrue(disciplina['requisitos_atendidos'])
-        self.assertEqual(resultado['creditos_reais_concluidos'], 6)
-        self.assertEqual(resultado['creditos_projetados'], 12)
+        self.assertEqual(resultado['creditos_projetados'], 6)
         self.assertEqual(resultado['novos_creditos_projetados'], 6)
 
     # CT-11
@@ -279,15 +272,12 @@ class SimulacaoPlanejamentoTest(SimpleTestCase):
         self.assertEqual(resultado['percentual_projetado'], 75)
 
     # CT-14
-    def test_curriculo_previamente_concluido(self):
-        resultado = self.simular(
-            [],
-            cursadas=set(range(1, 9)),
-        )
+    def test_plano_vazio_nao_projeta_conclusao_curricular(self):
+        resultado = self.simular([])
 
-        self.assertTrue(resultado['curriculo_concluido'])
-        self.assertEqual(resultado['semestre_conclusao'], 0)
-        self.assertEqual(resultado['creditos_reais_concluidos'], 38)
+        self.assertFalse(resultado['curriculo_concluido'])
+        self.assertIsNone(resultado['semestre_conclusao'])
+        self.assertEqual(resultado['creditos_projetados'], 0)
         self.assertEqual(resultado['novos_creditos_projetados'], 0)
 
     # CT-15
@@ -306,18 +296,21 @@ class SimulacaoPlanejamentoTest(SimpleTestCase):
         self.assertEqual(resultado['creditos_projetados'], 18)
 
     # CT-16
-    def test_simulacao_nao_modifica_progresso_real(self):
-        cursadas_reais = {1}
+    def test_simulacao_nao_modifica_a_estrutura_do_planejamento(self):
+        semestres = [
+            self.criar_semestre(1, 1),
+            self.criar_semestre(2, 3),
+        ]
+        requisitos = {chave: list(valor) for chave, valor in self.requisitos.items()}
 
-        resultado = self.simular(
-            [
-                self.criar_semestre(1, 3),
-                self.criar_semestre(2, 5),
-            ],
-            cursadas=cursadas_reais,
+        resultado = simular_planejamento(
+            itens=self.itens,
+            requisitos=requisitos,
+            semestres=semestres,
+            meta_optativas=3,
         )
 
-        self.assertEqual(cursadas_reais, {1})
-        self.assertEqual(resultado['creditos_reais_concluidos'], 6)
-        self.assertEqual(resultado['creditos_projetados'], 18)
-        self.assertEqual(resultado['novos_creditos_projetados'], 12)
+        self.assertEqual([s['ordem'] for s in semestres], [1, 2])
+        self.assertEqual(requisitos, self.requisitos)
+        self.assertFalse(resultado['possui_pendencias'])
+        self.assertEqual(resultado['creditos_projetados'], 12)
