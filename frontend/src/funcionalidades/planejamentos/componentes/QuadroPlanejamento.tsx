@@ -7,14 +7,14 @@ import type {
 import type {
   DetalhePlanejamentoApi,
   SemestrePlanejamentoApi,
-  ItemPlanejamentoApi
+  ItemPlanejamentoApi,
+  DisciplinaSimuladaPlanejamentoApi,
 } from '../tipos';
 
 import {
   Botao,
 } from '../../../componentes/Botao';
 
-import { DialogoTrilha } from '../../../componentes/DialogoTrilha';
 import { obterPosicaoSoltura, ordenarDisciplinas } from '../ordenacaoItens';
 
 import {
@@ -26,7 +26,6 @@ interface PropriedadesQuadroPlanejamento {
   planejamento: DetalhePlanejamentoApi;
   catalogo: MatrizDisciplinaApi[];
   ocupado: boolean;
-  aoAdicionarSemestre: () => void;
   aoExcluirSemestre: (
     semestre: SemestrePlanejamentoApi,
     acionador: HTMLButtonElement
@@ -54,11 +53,22 @@ function descreverTotais({ creditos, horas, incompleto }: typeof totaisZerados) 
 }
 
 
+function possuiDependencia(simulacao?: DisciplinaSimuladaPlanejamentoApi): boolean {
+  return Boolean(
+    simulacao &&
+    !simulacao.ja_cursada &&
+    (
+      simulacao.pre_requisitos_pendentes.length > 0 ||
+      simulacao.deficit_creditos > 0
+    )
+  );
+}
+
+
 export function QuadroPlanejamento({
   planejamento,
   catalogo,
   ocupado,
-  aoAdicionarSemestre,
   aoExcluirSemestre,
   aoAbrirCatalogo,
   aoRemoverDisciplina,
@@ -70,7 +80,6 @@ export function QuadroPlanejamento({
   const itemArrastado = useRef<ItemPlanejamentoApi | null>(null);
   const [idArrastado, definirIdArrastado] = useState<number | null>(null);
   const [alvoArraste, definirAlvoArraste] = useState<AlvoArraste | null>(null);
-  const [itemParaMover, definirItemParaMover] = useState<ItemPlanejamentoApi | null>(null);
   const focoPendente = useRef<number | null>(null);
 
   const disciplinasPorId = new Map(
@@ -85,6 +94,15 @@ export function QuadroPlanejamento({
     ...planejamento.semestres,
   ].sort((a, b) => a.ordem - b.ordem);
 
+  const simulacoesPorItem = new Map<number, DisciplinaSimuladaPlanejamentoApi>(
+    planejamento.simulacao.semestres.flatMap(semestre =>
+      semestre.disciplinas.map(disciplina => [
+        disciplina.id_item_planejamento,
+        disciplina,
+      ] as const),
+    ),
+  );
+
   const semestresComTotais = semestres.map(semestre => ({
     semestre,
     totais: semestre.disciplinas.reduce((total, item) => {
@@ -98,20 +116,8 @@ export function QuadroPlanejamento({
       return total;
     }, { ...totaisZerados }),
   }));
-  const totaisPlanejamento = semestresComTotais.reduce((total, { totais }) => ({
-    creditos: total.creditos + totais.creditos,
-    horas: total.horas + totais.horas,
-    incompleto: total.incompleto || totais.incompleto,
-  }), totaisZerados);
-
-  const destinos = itemParaMover
-    ? semestres.filter(semestre =>
-        semestre.id_semestre_planejamento !== itemParaMover.id_semestre_planejamento
-      )
-    : [];
-
   useEffect(() => {
-    if (ocupado || itemParaMover || focoPendente.current === null || !viewport.current) {
+    if (ocupado || focoPendente.current === null || !viewport.current) {
       return;
     }
 
@@ -134,7 +140,7 @@ export function QuadroPlanejamento({
     }
 
     destinoFoco.focus({ preventScroll: true });
-  }, [ocupado, itemParaMover, planejamento]);
+  }, [ocupado, planejamento]);
 
   function encerrarArraste() {
     itemArrastado.current = null;
@@ -142,18 +148,16 @@ export function QuadroPlanejamento({
     definirAlvoArraste(null);
   }
 
-  function iniciarArraste(evento: DragEvent<HTMLSpanElement>, item: ItemPlanejamentoApi) {
-    if (ocupado || itemParaMover) {
+  function iniciarArraste(evento: DragEvent<HTMLElement>, item: ItemPlanejamentoApi) {
+    if (ocupado) {
       evento.preventDefault();
       return;
     }
 
     evento.dataTransfer.effectAllowed = 'move';
     evento.dataTransfer.setData('application/x-trilha-item', String(item.id_item_planejamento));
-    const cartao = evento.currentTarget.closest('article');
-    if (cartao) {
-      evento.dataTransfer.setDragImage(cartao, cartao.offsetWidth / 2, 20);
-    }
+    const cartao = evento.currentTarget;
+    evento.dataTransfer.setDragImage(cartao, cartao.offsetWidth / 2, cartao.offsetHeight / 2);
 
     itemArrastado.current = item;
     definirIdArrastado(item.id_item_planejamento);
@@ -234,52 +238,8 @@ export function QuadroPlanejamento({
   return (
     <section
       className="quadro-planejamento"
-      aria-labelledby="titulo-quadro-planejamento"
+      aria-label="Quadro de semestres do planejamento"
     >
-
-      <header className="quadro-planejamento__cabecalho">
-
-        <div className="quadro-planejamento__titulo">
-
-            <h2 id="titulo-quadro-planejamento">
-            Semestres planejados
-            </h2>
-
-            <span className="quadro-planejamento__contador">
-
-            {semestres.length}{' '}
-
-            {semestres.length === 1
-                ? 'semestre'
-                : 'semestres'}
-
-            </span>
-            <span className="quadro-planejamento__totais">
-              Total do planejamento · {descreverTotais(totaisPlanejamento)}
-            </span>
-
-        </div>
-
-        <Botao
-          disabled={ocupado}
-          onClick={aoAdicionarSemestre}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            width="18"
-            height="18"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          Adicionar semestre
-        </Botao>
-
-      </header>
 
 
       {semestres.length === 0 ? (
@@ -352,23 +312,7 @@ export function QuadroPlanejamento({
 
                     <div className="semestre-planejado__acoes">
                       <Botao
-                        variante="secundario"
-                        className="semestre-planejado__adicionar"
-                        aria-label={
-                            `Adicionar disciplina ao ${semestre.nome}`
-                        }
-                        disabled={ocupado}
-                        onClick={evento => {
-                            aoAbrirCatalogo(semestre, evento.currentTarget);
-                        }}
-                        >
-
-                        + Adicionar
-
-                      </Botao>
-
-                      <Botao
-                          variante="secundario"
+                          variante="destrutivo"
                           className={
                           'planejamento-botao-icone ' +
                           'planejamento-botao-icone--excluir ' +
@@ -391,26 +335,21 @@ export function QuadroPlanejamento({
 
                           <svg
                           viewBox="0 0 24 24"
+                          width="16"
+                          height="16"
                           fill="none"
                           stroke="currentColor"
                           strokeWidth="1.8"
                           strokeLinecap="round"
                           strokeLinejoin="round"
                           aria-hidden="true"
+                          focusable="false"
                           >
                           <path d="M3 6h18M8 6V4h8v2m3 0-1 15H6L5 6m5 4v7m4-7v7" />
                           </svg>
 
                       </Botao>
                     </div>
-
-                    {itens.length > 0 && (
-
-                        <span className="semestre-planejado__restricao">
-                        Esvazie o semestre para excluí-lo.
-                        </span>
-
-                    )}
 
                   </header>
 
@@ -436,6 +375,9 @@ export function QuadroPlanejamento({
                           item={item}
 
                           disciplina={disciplinasPorId.get(item.id_item_matriz)}
+                          possuiDependencia={possuiDependencia(
+                            simulacoesPorItem.get(item.id_item_planejamento)
+                          )}
 
                           ocupado={ocupado}
                           arrastando={!ocupado && idArrastado === item.id_item_planejamento}
@@ -443,14 +385,17 @@ export function QuadroPlanejamento({
                             alvo?.antesDe === item.id_item_planejamento ? 'antes' :
                             alvo?.antesDe === null && indice === itens.length - 1 ? 'depois' : undefined
                           }
-                          podeMover={semestres.length > 1}
+                          podeArrastar={semestres.length > 1 || itens.length > 1}
                           podeSubir={indice > 0}
                           podeDescer={indice < itens.length - 1}
                           aoIniciarArraste={evento => iniciarArraste(evento, item)}
                           aoEncerrarArraste={encerrarArraste}
-                          aoMover={() => {
+                          semestresDestino={semestres.filter(destino =>
+                            destino.id_semestre_planejamento !== idSemestre
+                          )}
+                          aoMoverParaSemestre={idDestino => {
                             focoPendente.current = item.id_item_planejamento;
-                            definirItemParaMover(item);
+                            aoMoverDisciplina(item.id_item_planejamento, idSemestre, idDestino);
                           }}
                           aoSubir={() => {
                             focoPendente.current = item.id_item_planejamento;
@@ -460,7 +405,6 @@ export function QuadroPlanejamento({
                             focoPendente.current = item.id_item_planejamento;
                             aoReordenarDisciplina(item.id_item_planejamento, idSemestre, indice + 1);
                           }}
-
                           aoRemover={() => {
                             focoPendente.current = item.id_item_planejamento;
                             aoRemoverDisciplina(item);
@@ -474,7 +418,29 @@ export function QuadroPlanejamento({
 
                   </div>
 
-
+                  <footer className="semestre-planejado__rodape">
+                    <Botao
+                      variante="texto"
+                      className="semestre-planejado__adicionar"
+                      aria-label={`Adicionar disciplina ao ${semestre.nome}`}
+                      disabled={ocupado}
+                      onClick={evento => aoAbrirCatalogo(semestre, evento.currentTarget)}
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="17"
+                        height="17"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M12 5v14M5 12h14" />
+                      </svg>
+                      Adicionar disciplina
+                    </Botao>
+                  </footer>
 
                 </section>
               );
@@ -485,54 +451,6 @@ export function QuadroPlanejamento({
 
         </div>
 
-      )}
-
-      {itemParaMover && (
-        <DialogoTrilha
-          titulo="Mover disciplina"
-          ocupado={ocupado}
-          aoFechar={() => definirItemParaMover(null)}
-        >
-          <form
-            className="planejamento-movimentacao"
-            onSubmit={evento => {
-              evento.preventDefault();
-              const idDestino = Number(new FormData(evento.currentTarget).get('semestreDestino'));
-              if (ocupado || !destinos.some(semestre => semestre.id_semestre_planejamento === idDestino)) {
-                return;
-              }
-
-              definirItemParaMover(null);
-              aoMoverDisciplina(
-                itemParaMover.id_item_planejamento,
-                itemParaMover.id_semestre_planejamento,
-                idDestino
-              );
-            }}
-          >
-            <p>
-              {disciplinasPorId.get(itemParaMover.id_item_matriz)?.nome ??
-                `Disciplina ${itemParaMover.id_item_matriz}`}
-            </p>
-            <label>
-              Semestre de destino
-              <select name="semestreDestino" defaultValue="" required disabled={ocupado}>
-                <option value="" disabled>Selecione um semestre</option>
-                {destinos.map(semestre => (
-                  <option key={semestre.id_semestre_planejamento} value={semestre.id_semestre_planejamento}>
-                    {semestre.nome}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="dialogo-trilha__acoes">
-              <Botao variante="secundario" onClick={() => definirItemParaMover(null)}>
-                Cancelar
-              </Botao>
-              <Botao type="submit" disabled={ocupado}>Mover disciplina</Botao>
-            </div>
-          </form>
-        </DialogoTrilha>
       )}
 
     </section>

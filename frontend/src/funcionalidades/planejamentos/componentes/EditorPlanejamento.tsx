@@ -58,6 +58,8 @@ import {
   SeletorDisciplinaPlanejamento,
 } from './SeletorDisciplinaPlanejamento';
 
+import { AvisosDependenciasPlanejamento } from './AvisosDependenciasPlanejamento';
+
 
 
 interface PropriedadesEditorPlanejamento {
@@ -83,7 +85,44 @@ type EstadoEditor =
 
 interface OpcoesOperacao {
   manterCatalogoAberto?: boolean;
-  mensagemSucesso?: string;
+}
+
+interface ResumoPlanejamento {
+  quantidadeDisciplinas: number;
+  creditos: number;
+  horas: number;
+  incompleto: boolean;
+}
+
+function resumirPlanejamento(
+  planejamento: DetalhePlanejamentoApi,
+  catalogo: MatrizDisciplinaApi[]
+): ResumoPlanejamento {
+  const disciplinasPorId = new Map(
+    catalogo.map(disciplina => [disciplina.id_item_matriz, disciplina])
+  );
+
+  return planejamento.semestres.reduce<ResumoPlanejamento>((resumo, semestre) => {
+    semestre.disciplinas.forEach(item => {
+      resumo.quantidadeDisciplinas += 1;
+      const disciplina = disciplinasPorId.get(item.id_item_matriz);
+
+      if (!disciplina) {
+        resumo.incompleto = true;
+        return;
+      }
+
+      resumo.creditos += disciplina.creditos;
+      resumo.horas += disciplina.horas;
+    });
+
+    return resumo;
+  }, {
+    quantidadeDisciplinas: 0,
+    creditos: 0,
+    horas: 0,
+    incompleto: false,
+  });
 }
 
 
@@ -107,7 +146,6 @@ export function EditorPlanejamento({
   const [erroOperacao, definirErroOperacao] =
     useState('');
 
-  const [mensagemSucesso, definirMensagemSucesso] = useState('');
   const [recuperacaoNecessaria, definirRecuperacaoNecessaria] = useState(false);
   const [falhaRecuperacao, definirFalhaRecuperacao] = useState(false);
 
@@ -260,7 +298,7 @@ export function EditorPlanejamento({
   async function executarOperacao(
     acao: string,
     operacao: () => Promise<ResultadoEscritaEditor>,
-    { manterCatalogoAberto = false, mensagemSucesso: confirmacao = '' }: OpcoesOperacao = {}
+    { manterCatalogoAberto = false }: OpcoesOperacao = {}
     ): Promise<void> {
 
     if (
@@ -275,7 +313,6 @@ export function EditorPlanejamento({
     definirOcupado(true);
 
     definirErroOperacao('');
-    definirMensagemSucesso('');
     definirFalhaRecuperacao(false);
 
     try {
@@ -301,7 +338,6 @@ export function EditorPlanejamento({
             catalogo: estado.catalogo,
         });
 
-        definirMensagemSucesso(confirmacao);
         definirSemestreParaExcluir(null);
 
 
@@ -365,7 +401,6 @@ export function EditorPlanejamento({
       definirEstado({ ...estado, planejamento: detalhe });
       definirErroOperacao('');
       definirRecuperacaoNecessaria(false);
-      definirMensagemSucesso('Quadro atualizado.');
     } catch {
       definirFalhaRecuperacao(true);
     } finally {
@@ -411,8 +446,7 @@ export function EditorPlanejamento({
 
     void executarOperacao(
       'mover a disciplina',
-      () => movimentarItemPlanejamento(idPlanejamento, idItem, { id_semestre_planejamento: idDestino }),
-      { mensagemSucesso: `Disciplina movida para ${destino.nome}.` }
+      () => movimentarItemPlanejamento(idPlanejamento, idItem, { id_semestre_planejamento: idDestino })
     );
   }
 
@@ -431,8 +465,7 @@ export function EditorPlanejamento({
 
     void executarOperacao(
       'reordenar as disciplinas',
-      () => reordenarItensSemestre(idPlanejamento, idSemestre, { itens }),
-      { mensagemSucesso: `Ordem das disciplinas de ${origem.nome} salva.` }
+      () => reordenarItensSemestre(idPlanejamento, idSemestre, { itens })
     );
   }
 
@@ -710,6 +743,10 @@ export function EditorPlanejamento({
 
         : undefined;
 
+  const resumoPlanejamento = estado.situacao === 'sucesso'
+    ? resumirPlanejamento(estado.planejamento, estado.catalogo)
+    : null;
+
 
   return (
     <section
@@ -742,14 +779,6 @@ export function EditorPlanejamento({
         </h1>
 
 
-        <p className="editor-planejamento__matriz">
-
-          {matrizCorrespondente?.titulo ??
-            'Matriz curricular não disponível'}
-
-        </p>
-
-
         {matrizCorrespondente?.status ===
           'ARQUIVADA' && (
 
@@ -761,6 +790,47 @@ export function EditorPlanejamento({
 
       </header>
 
+      {resumoPlanejamento && (
+        <div className="editor-planejamento__resumo-acoes">
+          <p className="editor-planejamento__resumo">
+            {resumoPlanejamento.quantidadeDisciplinas}{' '}
+            {resumoPlanejamento.quantidadeDisciplinas === 1 ? 'disciplina' : 'disciplinas'}
+            {' · '}
+            {resumoPlanejamento.incompleto
+              ? 'Totais indisponíveis'
+              : `${resumoPlanejamento.creditos} créditos · ${resumoPlanejamento.horas} h`}
+          </p>
+
+          <Botao
+            variante="secundario"
+            className="editor-planejamento__adicionar-semestre"
+            aria-label="Adicionar semestre"
+            disabled={ocupado || recuperacaoNecessaria || semestreParaExcluir !== null || idSemestreCatalogo !== null}
+            onClick={adicionarSemestre}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="17"
+              height="17"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            Semestre
+          </Botao>
+        </div>
+      )}
+
+      {estado.situacao === 'sucesso' && (
+        <AvisosDependenciasPlanejamento
+          planejamento={estado.planejamento}
+          catalogo={estado.catalogo}
+        />
+      )}
 
       {estado.situacao === 'carregando' && (
 
@@ -807,21 +877,6 @@ export function EditorPlanejamento({
 
         <>
 
-            {semestreParaExcluir === null &&
-                idSemestreCatalogo === null && (
-
-                <p
-                className="editor-planejamento__operacao"
-                role="status"
-                >
-                {ocupado
-                  ? (erroOperacao ? 'Atualizando quadro...' : 'Salvando alterações...')
-                  : mensagemSucesso}
-                </p>
-
-            )}
-
-
             {erroOperacao &&
                 semestreParaExcluir === null &&
                 idSemestreCatalogo === null && (
@@ -858,10 +913,6 @@ export function EditorPlanejamento({
                     recuperacaoNecessaria ||
                     semestreParaExcluir !== null ||
                     idSemestreCatalogo !== null
-                }
-
-              aoAdicionarSemestre={
-                    adicionarSemestre
                 }
 
               aoExcluirSemestre={
