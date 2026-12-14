@@ -369,23 +369,24 @@ A história US-10 foi retomada após a revisão funcional do sistema.
 
 - O aluno consegue incluir disciplinas pendentes em blocos correspondentes a semestres futuros.
 - O aluno consegue reorganizar disciplinas entre os semestres simulados.
-- O sistema verifica se os pré-requisitos já estão concluídos ou previstos para conclusão em semestres anteriores.
+- O sistema verifica se os pré-requisitos estão previstos em semestres anteriores do próprio planejamento.
 - O sistema valida se o plano simulado respeita os requisitos acadêmicos em cada etapa.
 
 Os quatro critérios possuem implementação e cobertura de testes no backend. A apresentação dos novos resultados na interface será realizada na etapa de integração do frontend.
 
 ### Regras de negócio
 
-- A simulação considera as disciplinas realmente cursadas pelo aluno na matriz curricular correspondente ao planejamento.
+- A simulação é independente do Fluxograma e não consulta situações acadêmicas reais do aluno.
+- Uma disciplina só satisfaz pré-requisitos e créditos mínimos quando estiver prevista em um semestre anterior do próprio planejamento.
 - Os semestres são avaliados em ordem crescente.
 - As disciplinas de um mesmo semestre utilizam exclusivamente as conclusões disponíveis no início daquele período.
 - Pré-requisitos previstos para o mesmo semestre, para semestres posteriores ou ausentes geram avisos quando ainda não foram concluídos.
 - A insuficiência de créditos mínimos gera um aviso com o déficit correspondente.
 - As inconsistências acadêmicas não impedem a inclusão ou movimentação de disciplinas.
 - Disciplinas com requisitos pendentes não são consideradas concluídas na projeção.
-- Disciplinas já cursadas podem ser incluídas no planejamento, sem dupla contabilização de créditos.
+- Disciplinas marcadas como cursadas no Fluxograma continuam sujeitas às mesmas regras da simulação; sua situação real não libera requisitos no Planejar.
 - A projeção de conclusão curricular considera todas as disciplinas obrigatórias e a meta de optativas da matriz.
-- Nenhuma operação de simulação altera o progresso acadêmico real.
+- Nenhuma operação de simulação consulta ou altera o progresso acadêmico real.
 - As regras existentes de autorização, privacidade, persistência, ordenação e isolamento entre matrizes foram preservadas.
 - A recomendação automática de disciplinas permanece fora do escopo da US-10, sendo responsabilidade da US-13.
 
@@ -394,7 +395,7 @@ Os quatro critérios possuem implementação e cobertura de testes no backend. A
 Foi criado o módulo `backend/apps/planejamentos/simulacao.py`, contendo duas funções principais:
 
 - `simular_planejamento()`: realiza a avaliação acadêmica em memória, sem consultas ou escritas no banco durante o cálculo.
-- `obter_simulacao_planejamento()`: recupera os dados curriculares, os pré-requisitos, o progresso real e os semestres planejados.
+- `obter_simulacao_planejamento()`: recupera os dados curriculares, os pré-requisitos e os semestres planejados, sem consultar o progresso real.
 
 O algoritmo reutiliza as funções `avaliar_requisitos()`, `total_creditos_concluidos()` e `resumir_progresso()` do módulo `apps/progresso/regras_academicas.py`.
 

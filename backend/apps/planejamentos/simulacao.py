@@ -7,8 +7,6 @@ from apps.matrizes.models import (
     PreRequisito,
 )
 
-from apps.progresso.models import Progresso, Situacao
-
 from apps.progresso.regras_academicas import (
     avaliar_requisitos,
     resumir_progresso,
@@ -19,16 +17,16 @@ from apps.progresso.regras_academicas import (
 def simular_planejamento(
     itens,
     requisitos,
-    cursadas_reais,
     semestres,
     meta_optativas,
 ):
     """
     Avalia um planejamento acadêmico sem alterar o progresso real.
 
-    Cada semestre utiliza somente as conclusões disponíveis
-    no início daquele período.
+    Cada semestre considera somente disciplinas previstas
+    em semestres anteriores do próprio planejamento.
 
+    O progresso do Fluxograma não interfere nesta simulação.
     Disciplinas com requisitos pendentes permanecem no plano,
     mas não geram novas conclusões projetadas.
     """
@@ -36,15 +34,8 @@ def simular_planejamento(
     itens = list(itens)
     por_id = {item.pk: item for item in itens}
 
-    cursadas_reais = set(cursadas_reais).intersection(por_id)
-
-    # Cópia independente do progresso acadêmico real.
-    concluidas = set(cursadas_reais)
-
-    creditos_reais = total_creditos_concluidos(
-        itens,
-        cursadas_reais,
-    )
+    # A simulação começa sem conclusões externas ao planejamento.
+    concluidas = set()
 
     resumo_inicial = resumir_progresso(
         itens,
@@ -80,8 +71,6 @@ def simular_planejamento(
             id_item = disciplina['id_item_matriz']
             item = por_id[id_item]
 
-            ja_cursada = id_item in cursadas_reais
-
             avaliacao = avaliar_requisitos(
                 item,
                 sorted(requisitos.get(id_item, [])),
@@ -89,34 +78,29 @@ def simular_planejamento(
                 creditos_inicio,
             )
 
-            # Disciplinas já concluídas não precisam ser
-            # novamente aprovadas na simulação.
-            requisitos_atendidos = (
-                ja_cursada or avaliacao.atendidos
-            )
+            requisitos_atendidos = avaliacao.atendidos
 
             avisos = []
 
-            if not ja_cursada:
-                if avaliacao.pendentes:
-                    avisos.append({
-                        'codigo': 'PRE_REQUISITOS_PENDENTES',
-                        'mensagem': (
-                            'Existem pré-requisitos não '
-                            'concluídos antes deste semestre.'
-                        ),
-                    })
+            if avaliacao.pendentes:
+                avisos.append({
+                    'codigo': 'PRE_REQUISITOS_PENDENTES',
+                    'mensagem': (
+                        'Existem pré-requisitos não '
+                        'concluídos antes deste semestre.'
+                    ),
+                })
 
-                if avaliacao.deficit:
-                    avisos.append({
-                        'codigo': 'CREDITOS_INSUFICIENTES',
-                        'mensagem': (
-                            f'Mínimo de {avaliacao.minimo} '
-                            'créditos concluídos. '
-                            f'Disponíveis: '
-                            f'{avaliacao.creditos_disponiveis}.'
-                        ),
-                    })
+            if avaliacao.deficit:
+                avisos.append({
+                    'codigo': 'CREDITOS_INSUFICIENTES',
+                    'mensagem': (
+                        f'Mínimo de {avaliacao.minimo} '
+                        'créditos concluídos. '
+                        f'Disponíveis: '
+                        f'{avaliacao.creditos_disponiveis}.'
+                    ),
+                })
 
             if requisitos_atendidos:
                 novas_conclusoes.add(id_item)
@@ -128,18 +112,13 @@ def simular_planejamento(
                     disciplina['id_item_planejamento']
                 ),
                 'id_item_matriz': id_item,
-                'ja_cursada': ja_cursada,
                 'requisitos_atendidos': requisitos_atendidos,
-                'pre_requisitos_pendentes': (
-                    [] if ja_cursada else avaliacao.pendentes
-                ),
+                'pre_requisitos_pendentes': avaliacao.pendentes,
                 'min_creditos': avaliacao.minimo,
                 'creditos_disponiveis': (
                     avaliacao.creditos_disponiveis
                 ),
-                'deficit_creditos': (
-                    0 if ja_cursada else avaliacao.deficit
-                ),
+                'deficit_creditos': avaliacao.deficit,
                 'avisos': avisos,
             })
 
@@ -203,11 +182,8 @@ def simular_planejamento(
     )
 
     return {
-        'creditos_reais_concluidos': creditos_reais,
         'creditos_projetados': resumo_final['creditos_concluidos'],
-        'novos_creditos_projetados': (
-            resumo_final['creditos_concluidos'] - creditos_reais
-        ),
+        'novos_creditos_projetados': resumo_final['creditos_concluidos'],
         'horas_projetadas': resumo_final['horas_cumpridas'],
         'percentual_projetado': resumo_final['percentual'],
         'possui_pendencias': quantidade_pendencias > 0,
@@ -257,17 +233,6 @@ def obter_simulacao_planejamento(planejamento):
     for dependente, requisito in relacoes:
         requisitos[dependente].append(requisito)
 
-    cursadas_reais = set(
-        Progresso.objects.filter(
-            id_aluno_id=planejamento.id_aluno_id,
-            id_item_matriz__id_matriz_id=id_matriz,
-            situacao=Situacao.CURSADA,
-        ).values_list(
-            'id_item_matriz_id',
-            flat=True,
-        )
-    )
-
     semestres = []
 
     # Reutiliza os relacionamentos carregados antecipadamente
@@ -290,7 +255,6 @@ def obter_simulacao_planejamento(planejamento):
     return simular_planejamento(
         itens=itens,
         requisitos=requisitos,
-        cursadas_reais=cursadas_reais,
         semestres=semestres,
         meta_optativas=meta_optativas,
     )

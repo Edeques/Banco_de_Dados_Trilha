@@ -34,7 +34,7 @@ function criarAvisosDependencias({
       const simulacao = simulacoesPorItem.get(item.id_item_planejamento);
       const disciplina = disciplinasPorId.get(item.id_item_matriz);
 
-      if (!simulacao || simulacao.ja_cursada || !disciplina) {
+      if (!simulacao || !disciplina) {
         continue;
       }
 

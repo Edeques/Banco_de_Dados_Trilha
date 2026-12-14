@@ -56,7 +56,6 @@ function descreverTotais({ creditos, horas, incompleto }: typeof totaisZerados) 
 function possuiDependencia(simulacao?: DisciplinaSimuladaPlanejamentoApi): boolean {
   return Boolean(
     simulacao &&
-    !simulacao.ja_cursada &&
     (
       simulacao.pre_requisitos_pendentes.length > 0 ||
       simulacao.deficit_creditos > 0

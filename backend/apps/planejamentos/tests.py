@@ -271,7 +271,6 @@ class EscritasPlanejamentoTest(APITestCase):
 
         simulacao = resposta.data['simulacao']
 
-        self.assertEqual(simulacao['creditos_reais_concluidos'], 0)
         self.assertEqual(simulacao['creditos_projetados'], 0)
         self.assertFalse(simulacao['possui_pendencias'])
         self.assertFalse(simulacao['curriculo_concluido'])
@@ -374,7 +373,7 @@ class EscritasPlanejamentoTest(APITestCase):
         self.assertTrue(disciplina['requisitos_atendidos'])
 
     # CT-20
-    def test_simulacao_utiliza_progresso_sem_duplicar_creditos(self):
+    def test_simulacao_ignora_progresso_real_e_exige_pre_requisito_no_plano(self):
         requisito, dependente = self.curriculo[:2]
 
         PreRequisito.objects.create(
@@ -388,37 +387,52 @@ class EscritasPlanejamentoTest(APITestCase):
             situacao=Situacao.CURSADA,
         )
 
-        self.assertEqual(
-            self.adicionar(requisito).status_code,
-            201,
-        )
-
         resposta = self.adicionar(dependente)
-
         self.assertEqual(resposta.status_code, 201)
 
         simulacao = resposta.data[
             'planejamento_atualizado'
         ]['simulacao']
+        disciplina = simulacao['semestres'][0]['disciplinas'][0]
 
+        self.assertFalse(disciplina['requisitos_atendidos'])
         self.assertEqual(
-            simulacao['creditos_reais_concluidos'],
-            requisito.creditos,
+            disciplina['pre_requisitos_pendentes'],
+            [requisito.pk],
         )
+        self.assertEqual(
+            disciplina['avisos'][0]['codigo'],
+            'PRE_REQUISITOS_PENDENTES',
+        )
+        self.assertTrue(simulacao['possui_pendencias'])
+        self.assertEqual(simulacao['creditos_projetados'], 0)
+        self.assertNotIn('creditos_reais_concluidos', simulacao)
+        self.assertNotIn('ja_cursada', disciplina)
+
+        incluir_requisito = self.adicionar(requisito)
+        self.assertEqual(incluir_requisito.status_code, 201)
+
+        id_dependente = resposta.data['id_item_planejamento']
+        mover = self.client.patch(
+            f'{self.rota}disciplinas/{id_dependente}/',
+            {'id_semestre_planejamento': self.destino.pk},
+            format='json',
+        )
+        self.assertEqual(mover.status_code, 200)
+
+        detalhe = self.client.get(self.rota)
+        self.assertEqual(detalhe.status_code, 200)
+
+        simulacao = detalhe.data['simulacao']
+        disciplina = simulacao['semestres'][1]['disciplinas'][0]
+
+        self.assertTrue(disciplina['requisitos_atendidos'])
+        self.assertEqual(disciplina['pre_requisitos_pendentes'], [])
+        self.assertFalse(simulacao['possui_pendencias'])
         self.assertEqual(
             simulacao['creditos_projetados'],
             requisito.creditos + dependente.creditos,
         )
-        self.assertEqual(
-            simulacao['novos_creditos_projetados'],
-            dependente.creditos,
-        )
-        self.assertFalse(simulacao['possui_pendencias'])
-
-        disciplinas = simulacao['semestres'][0]['disciplinas']
-
-        self.assertTrue(disciplinas[0]['ja_cursada'])
-        self.assertTrue(disciplinas[1]['requisitos_atendidos'])
 
     # CT-21
     def test_operacoes_de_planejamento_preservam_progresso_real(self):
@@ -550,7 +564,7 @@ class EscritasPlanejamentoTest(APITestCase):
             self.plano.pk,
         )
 
-        with self.assertNumQueries(4):
+        with self.assertNumQueries(3):
             dados = DetalhePlanejamentoSerializer(
                 detalhe,
             ).data
@@ -566,7 +580,7 @@ class EscritasPlanejamentoTest(APITestCase):
             self.plano.pk,
         )
 
-        with self.assertNumQueries(4):
+        with self.assertNumQueries(3):
             dados = DetalhePlanejamentoSerializer(
                 detalhe,
             ).data
@@ -612,7 +626,8 @@ class EscritasPlanejamentoTest(APITestCase):
         )
 
         self.assertFalse(disciplina['requisitos_atendidos'])
-        self.assertEqual(disciplina['deficit_creditos'], 2)
+        self.assertEqual(disciplina['creditos_disponiveis'], 0)
+        self.assertEqual(disciplina['deficit_creditos'], 3)
         self.assertEqual(
             disciplina['avisos'][0]['codigo'],
             'CREDITOS_INSUFICIENTES',
@@ -635,9 +650,20 @@ class EscritasPlanejamentoTest(APITestCase):
         simulacao = resposta.data['simulacao']
         disciplina = simulacao['semestres'][1]['disciplinas'][0]
 
+        self.assertFalse(disciplina['requisitos_atendidos'])
+        self.assertEqual(disciplina['creditos_disponiveis'], 2)
+        self.assertEqual(disciplina['deficit_creditos'], 1)
+        self.assertFalse(simulacao['curriculo_concluido'])
+
+        incluir_primeira = self.adicionar(primeira)
+        self.assertEqual(incluir_primeira.status_code, 201)
+
+        simulacao = incluir_primeira.data['planejamento_atualizado']['simulacao']
+        disciplina = simulacao['semestres'][1]['disciplinas'][0]
+
         self.assertTrue(disciplina['requisitos_atendidos'])
+        self.assertEqual(disciplina['creditos_disponiveis'], 3)
         self.assertEqual(disciplina['deficit_creditos'], 0)
-        self.assertEqual(simulacao['creditos_reais_concluidos'], 1)
         self.assertEqual(simulacao['creditos_projetados'], 6)
         self.assertTrue(simulacao['curriculo_concluido'])
         self.assertEqual(simulacao['semestre_conclusao'], 2)
