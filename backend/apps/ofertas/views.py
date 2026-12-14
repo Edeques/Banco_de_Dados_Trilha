@@ -4,6 +4,7 @@ from rest_framework.views import APIView
 from apps.usuarios.permissoes import SomenteCoordenador, UsuarioTrilhaAutenticado, obter_papel_da_requisicao
 from . import gestao
 from .serializers import DadosOfertaSerializer, EncontroSerializer, FiltroOfertaSerializer, ItemOfertaSerializer, RevisaoOfertaSerializer
+from .servicos import sincronizar_ofertas
 
 
 def validar(classe, dados, parcial=False):
@@ -17,6 +18,10 @@ def responder(dados=None, status=200):
 
 
 class ConsultaOfertaView(APIView):
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        sincronizar_ofertas(request.user.id_curso_id)
+
     def get_permissions(self):
         return [UsuarioTrilhaAutenticado() if self.request.method in ('GET', 'HEAD', 'OPTIONS') else SomenteCoordenador()]
 
@@ -57,6 +62,7 @@ class SituacaoOfertaView(APIView):
 
     def post(self, request, id_oferta):
         dados = validar(RevisaoOfertaSerializer, request.data)
+        sincronizar_ofertas(request.user.id_curso_id)
         return responder(gestao.mudar_situacao(request.user, id_oferta, self.acao, dados.get('revisao')))
 
 

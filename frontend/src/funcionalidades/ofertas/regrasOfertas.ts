@@ -2,7 +2,7 @@ import type { DadosEncontro, DadosOferta, ItemOferta, SituacaoOferta } from './t
 
 export const DIAS = ['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 export const SITUACOES: Record<SituacaoOferta, string> = {
-  RASCUNHO: 'Rascunho', PUBLICADA: 'Publicada', ENCERRADA: 'Encerrada', CANCELADA: 'Cancelada',
+  RASCUNHO: 'Rascunho', AGENDADA: 'Agendada', PUBLICADA: 'Publicada', ENCERRADA: 'Encerrada', CANCELADA: 'Cancelada',
 };
 
 export type Turno = 'todos' | 'manha' | 'tarde' | 'noite';
@@ -118,17 +118,22 @@ export function dataCivilAnteriorAHoje(valor: string | null): boolean {
   return valor < hoje;
 }
 
-export function validarDadosOferta(dados: DadosOferta, publicada: boolean): string {
+export function validarDadosOferta(dados: DadosOferta, situacao: 'RASCUNHO' | 'AGENDADA' | 'PUBLICADA'): string {
+  const confirmada = situacao !== 'RASCUNHO';
   if (!/^\d{4}\.[12]$/.test(dados.semestre_letivo) || Number(dados.semestre_letivo.slice(0, 4)) === 0) return 'Informe um semestre no formato AAAA.1 ou AAAA.2.';
-  if (publicada && !dados.data_encerramento) return 'Informe a data de encerramento.';
+  if (dados.data_publicacao && !/^\d{4}-\d{2}-\d{2}$/.test(dados.data_publicacao)) return 'Informe uma data de início válida.';
+  if (situacao === 'AGENDADA' && !dados.data_publicacao) return 'Informe a data de início.';
+  if (situacao === 'AGENDADA' && dataCivilAnteriorAHoje(dados.data_publicacao ?? null)) return 'Informe uma data de início igual ou posterior ao dia de hoje.';
+  if (confirmada && !dados.data_encerramento) return 'Informe a data de encerramento.';
   if (dados.data_encerramento && !/^\d{4}-\d{2}-\d{2}$/.test(dados.data_encerramento)) return 'Informe uma data de encerramento válida.';
-  if (publicada && dataCivilAnteriorAHoje(dados.data_encerramento)) return 'Informe uma data de encerramento igual ou posterior ao dia de hoje.';
-  if (publicada && !dados.disciplinas.length) return 'Selecione pelo menos uma disciplina.';
+  if (confirmada && dados.data_publicacao && dados.data_encerramento && dados.data_encerramento < dados.data_publicacao) return 'O encerramento deve ser igual ou posterior ao início.';
+  if (confirmada && dataCivilAnteriorAHoje(dados.data_encerramento)) return 'Informe uma data de encerramento igual ou posterior ao dia de hoje.';
+  if (confirmada && !dados.disciplinas.length) return 'Selecione pelo menos uma disciplina.';
   const ids = new Set<number>();
   for (const item of dados.disciplinas) {
     if (ids.has(item.id_disciplina)) return 'Não repita disciplinas na oferta.';
     ids.add(item.id_disciplina);
-    if (publicada && !item.encontros.length) return 'Cada disciplina precisa de pelo menos um encontro.';
+    if (confirmada && !item.encontros.length) return 'Cada disciplina precisa de pelo menos um encontro.';
     const chaves = new Set<string>();
     for (const e of item.encontros) {
       if (!Number.isInteger(e.dia_semana) || e.dia_semana < 1 || e.dia_semana > 6 || !obterHorarioUece(e)) {

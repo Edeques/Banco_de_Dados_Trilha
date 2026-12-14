@@ -1,4 +1,5 @@
 .fluxograma-aluno {
+  --fluxo-ofertada-fundo: #e4f4f6;
   display: grid;
   gap: 16px;
   min-width: 0;
@@ -240,6 +241,10 @@
   --fluxo-estado-fundo: #fff;
   --fluxo-estado-borda: #189347;
   --fluxo-estado-acento: #14703a;
+}
+
+.fluxograma-aluno .fluxo-cartao[data-estado="liberada"][data-ofertada="true"] {
+  --fluxo-estado-fundo: var(--fluxo-ofertada-fundo);
 }
 
 .fluxograma-aluno [data-estado="bloqueada"] {

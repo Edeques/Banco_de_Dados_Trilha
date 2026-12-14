@@ -7,14 +7,13 @@ from zoneinfo import ZoneInfo
 from django.db import transaction
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from rest_framework.exceptions import APIException, ValidationError
 
 from apps.disciplinas.models import Disciplina
 from apps.matrizes.models import Matriz, MatrizDisciplina
 from apps.usuarios.models import Aluno
 
-from .models import Encontro, ItemOferta, Oferta
+from .models import Encontro, ItemOferta, Oferta, STATUS_OCUPAM_PERIODO
 from .horarios import HORARIOS_UECE
 from .servicos import bloquear_curso, consultar_ofertas
 
@@ -26,8 +25,12 @@ class ConflitoOferta(APIException):
     default_code = 'conflito_oferta'
 
 
+def inicio_data(dia):
+    return datetime.combine(dia, time.min, FUSO) if dia else None
+
+
 def limite_data(dia):
-    return datetime.combine(dia + timedelta(days=1), time.min, FUSO) if dia else None
+    return inicio_data(dia + timedelta(days=1)) if dia else None
 
 
 def dia_final(limite):
@@ -71,6 +74,7 @@ def _representar(o, academico=None, id_matriz_ativa=None):
             itens.append(_item(item, dados))
     resultado = {'id_oferta': o.pk, 'id_curso': o.id_curso_id, 'semestre_letivo': o.semestre_letivo,
                  'status': o.status, 'data_publicacao': o.data_publicacao.isoformat() if o.data_publicacao else None,
+                 'dia_publicacao': o.data_publicacao.astimezone(FUSO).date().isoformat() if o.data_publicacao else None,
                  'data_encerramento': o.data_encerramento.isoformat() if o.data_encerramento else None,
                  'dia_encerramento': dia_final(o.data_encerramento), 'disciplinas': itens}
     if academico is not None:
@@ -152,12 +156,12 @@ def catalogo(usuario):
 
 
 def _obter(usuario, id_oferta):
-    bloquear_curso(usuario.id_curso_id)
-    return get_object_or_404(Oferta, pk=id_oferta, id_curso_id=usuario.id_curso_id)
+    agora = bloquear_curso(usuario.id_curso_id)
+    return get_object_or_404(Oferta, pk=id_oferta, id_curso_id=usuario.id_curso_id), agora
 
 
 def _editavel(o):
-    if o.status not in ('RASCUNHO', 'PUBLICADA'):
+    if o.status not in ('RASCUNHO', *STATUS_OCUPAM_PERIODO):
         raise ConflitoOferta('Ofertas encerradas ou canceladas são somente para consulta.')
 
 
@@ -194,9 +198,17 @@ def _validar_itens(curso, itens):
         _validar_encontros(i.get('encontros', []))
 
 
-def _validar_publicada(o):
-    if not o.data_encerramento or o.data_encerramento <= timezone.now():
-        raise ValidationError({'data_encerramento': 'Informe uma data de encerramento futura.'})
+def _validar_confirmada(o, agora):
+    if o.status == 'RASCUNHO':
+        return
+    if o.status == 'AGENDADA' and (
+        o.data_publicacao is None or o.data_publicacao < inicio_data(agora.astimezone(FUSO).date())
+    ):
+        raise ValidationError({'data_publicacao': 'Informe uma data de início igual ou posterior ao dia de hoje.'})
+    if not o.data_encerramento or o.data_encerramento <= agora:
+        raise ValidationError({'data_encerramento': 'Informe uma data de encerramento igual ou posterior ao dia de hoje.'})
+    if o.data_publicacao and o.data_encerramento <= o.data_publicacao:
+        raise ValidationError({'data_encerramento': 'O encerramento deve ser igual ou posterior ao início.'})
     itens = list(ItemOferta.objects.filter(id_oferta=o).prefetch_related('encontro_set'))
     if not itens:
         raise ValidationError({'disciplinas': 'Selecione pelo menos uma disciplina.'})
@@ -206,6 +218,11 @@ def _validar_publicada(o):
     _validar_itens(o.id_curso_id, dados)
     if any(not i['encontros'] for i in dados):
         raise ValidationError({'encontros': 'Cada disciplina precisa de pelo menos um encontro.'})
+
+
+def _ativar_se_iniciada(o, agora):
+    if o.status == 'AGENDADA' and o.data_publicacao <= agora:
+        o.status = 'PUBLICADA'
 
 
 def _sincronizar_encontros(item, dados):
@@ -232,85 +249,92 @@ def _sincronizar_itens(o, dados):
 def criar(usuario, dados):
     bloquear_curso(usuario.id_curso_id)
     o = Oferta.objects.create(id_curso_id=usuario.id_curso_id, id_criador_id=usuario.pk,
-        semestre_letivo=dados['semestre_letivo'], data_encerramento=limite_data(dados.get('data_encerramento')))
+        semestre_letivo=dados['semestre_letivo'], data_publicacao=inicio_data(dados.get('data_publicacao')),
+        data_encerramento=limite_data(dados.get('data_encerramento')))
     _sincronizar_itens(o, dados.get('disciplinas', []))
     return _detalhe(o.id_curso_id, o.pk)
 
 
 @transaction.atomic
 def editar(usuario, id_oferta, dados):
-    o = _obter(usuario, id_oferta)
+    o, agora = _obter(usuario, id_oferta)
     _editavel(o)
     _revisao(o, dados.get('revisao'))
     if 'semestre_letivo' in dados:
         if o.status == 'PUBLICADA' and dados['semestre_letivo'] != o.semestre_letivo:
             raise ConflitoOferta('O semestre de uma oferta publicada não pode ser alterado.')
         o.semestre_letivo = dados['semestre_letivo']
+    if 'data_publicacao' in dados:
+        if o.status == 'PUBLICADA':
+            dia_atual = o.data_publicacao.astimezone(FUSO).date() if o.data_publicacao else None
+            if dados['data_publicacao'] != dia_atual:
+                raise ConflitoOferta('A data de início de uma oferta publicada não pode ser alterada.')
+        else:
+            o.data_publicacao = inicio_data(dados['data_publicacao'])
     if 'data_encerramento' in dados:
         o.data_encerramento = limite_data(dados['data_encerramento'])
-    o.save(update_fields=['semestre_letivo', 'data_encerramento'])
     if 'disciplinas' in dados:
         _sincronizar_itens(o, dados['disciplinas'])
-    if o.status == 'PUBLICADA':
-        _validar_publicada(o)
+    _validar_confirmada(o, agora)
+    _ativar_se_iniciada(o, agora)
+    o.save(update_fields=['semestre_letivo', 'data_publicacao', 'data_encerramento', 'status'])
     return _detalhe(o.id_curso_id, o.pk)
 
 
 @transaction.atomic
 def mudar_situacao(usuario, id_oferta, acao, revisao=None):
-    o = _obter(usuario, id_oferta)
+    o, agora = _obter(usuario, id_oferta)
     _revisao(o, revisao)
     if acao == 'publicacao':
-        if o.status != 'RASCUNHO' or o.data_publicacao is not None:
-            raise ConflitoOferta('Somente um rascunho pode ser publicado.')
-        if Oferta.objects.filter(id_curso_id=o.id_curso_id, status='PUBLICADA').exists():
-            raise ConflitoOferta('Já existe uma oferta publicada neste curso.')
-        _validar_publicada(o)
-        o.status = 'PUBLICADA'
-        o.data_publicacao = timezone.now()
+        if o.status != 'RASCUNHO':
+            raise ConflitoOferta('Somente um rascunho pode ser agendado.')
+        if Oferta.objects.filter(id_curso_id=o.id_curso_id, status__in=STATUS_OCUPAM_PERIODO).exists():
+            raise ConflitoOferta('Já existe uma oferta agendada ou publicada neste curso.')
+        o.status = 'AGENDADA'
+        _validar_confirmada(o, agora)
+        _ativar_se_iniciada(o, agora)
     else:
-        if o.status != 'PUBLICADA':
-            raise ConflitoOferta('Somente uma oferta publicada pode ser cancelada.')
+        if o.status not in STATUS_OCUPAM_PERIODO:
+            raise ConflitoOferta('Somente ofertas agendadas ou publicadas podem ser canceladas.')
+        o.cancelada_antes_do_inicio = o.status == 'AGENDADA'
         o.status = 'CANCELADA'
-    o.save(update_fields=['status', 'data_publicacao'])
+    o.save(update_fields=['status', 'cancelada_antes_do_inicio'])
     return _detalhe(o.id_curso_id, o.pk)
 
 
 @transaction.atomic
 def excluir(usuario, id_oferta, revisao=None):
-    o = _obter(usuario, id_oferta)
+    o, _ = _obter(usuario, id_oferta)
     _revisao(o, revisao)
-    if o.status != 'RASCUNHO' or o.data_publicacao is not None:
+    if o.status != 'RASCUNHO':
         raise ConflitoOferta('Somente rascunhos podem ser excluídos.')
     o.delete()  # Itens e encontros do próprio rascunho são dependentes CASCADE.
 
 
 @transaction.atomic
 def incluir_disciplina(usuario, id_oferta, dados):
-    o = _obter(usuario, id_oferta)
+    o, agora = _obter(usuario, id_oferta)
     _editavel(o)
     _validar_itens(o.id_curso_id, [dados])
     if ItemOferta.objects.filter(id_oferta=o, id_disciplina_id=dados['id_disciplina']).exists():
         raise ConflitoOferta('Esta disciplina já faz parte da oferta.')
     item = ItemOferta.objects.create(id_oferta=o, id_disciplina_id=dados['id_disciplina'])
     _sincronizar_encontros(item, dados.get('encontros', []))
-    if o.status == 'PUBLICADA':
-        _validar_publicada(o)
+    _validar_confirmada(o, agora)
     return next(i for i in _detalhe(o.id_curso_id, o.pk)['disciplinas'] if i['id_item_oferta'] == item.pk)
 
 
 @transaction.atomic
 def excluir_disciplina(usuario, id_oferta, id_item):
-    o = _obter(usuario, id_oferta)
+    o, agora = _obter(usuario, id_oferta)
     _editavel(o)
     get_object_or_404(ItemOferta, pk=id_item, id_oferta=o).delete()
-    if o.status == 'PUBLICADA':
-        _validar_publicada(o)
+    _validar_confirmada(o, agora)
 
 
 @transaction.atomic
 def salvar_encontro(usuario, id_oferta, id_item, dados, id_encontro=None, excluir=False):
-    o = _obter(usuario, id_oferta)
+    o, agora = _obter(usuario, id_oferta)
     _editavel(o)
     item = get_object_or_404(ItemOferta, pk=id_item, id_oferta=o)
     e = get_object_or_404(Encontro, pk=id_encontro, id_item_oferta=item) if id_encontro is not None else Encontro(id_item_oferta=item)
@@ -324,6 +348,5 @@ def salvar_encontro(usuario, id_oferta, id_item, dados, id_encontro=None, exclui
         existentes = list(Encontro.objects.filter(id_item_oferta=item).exclude(pk=e.pk).values(*campos))
         _validar_encontros([*existentes, novos])
         e.save()
-    if o.status == 'PUBLICADA':
-        _validar_publicada(o)
+    _validar_confirmada(o, agora)
     return None if excluir else _encontro(e)

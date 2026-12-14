@@ -178,7 +178,7 @@ class GestaoMatrizesTest(APITestCase):
         self.assertEqual(self.client.post(self.rota(self.rascunho, 'vigencia/')).status_code, 200)
         self.assertEqual(self.client.patch(self.rota(self.vigente), {'titulo': 'Atualizada'}).status_code, 200)
         oferta.refresh_from_db()
-        self.assertEqual(oferta.status, 'PUBLICADA')
+        self.assertEqual(oferta.status, 'ENCERRADA')
 
     def test_unicidade_da_matriz_por_curso_nome_e_ano(self):
         mesmos_dados = {'titulo': self.rascunho.titulo, 'ano': self.rascunho.ano}

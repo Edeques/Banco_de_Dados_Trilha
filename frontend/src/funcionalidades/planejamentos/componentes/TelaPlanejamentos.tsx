@@ -611,7 +611,6 @@ export function TelaPlanejamentos({
             <p className="planejamento-confirmacao__aviso">
               Os semestres e os itens deste planejamento serão removidos.
               Os dados da matriz curricular são preservados.
-              Esta ação não pode ser desfeita.
             </p>
 
             <AvisoAcesso mensagem={erroAcao} />

@@ -112,29 +112,27 @@ export function CartaoPlanejamento({
         </Botao>
 
         <Botao
-            variante="secundario"
-            className={
-            'planejamento-botao-icone ' +
-            'planejamento-botao-icone--excluir'
-            }
-            aria-label={`Excluir ${planejamento.nome}`}
-            title="Excluir"
-            disabled={bloqueado}
-            onClick={evento => aoExcluir(evento.currentTarget)}
+          variante="destrutivo"
+          className="planejamento-botao-icone planejamento-botao-icone--excluir cartao-planejamento__excluir"
+          aria-label={`Excluir ${planejamento.nome}`}
+          title="Excluir planejamento"
+          disabled={bloqueado}
+          onClick={evento => aoExcluir(evento.currentTarget)}
         >
-
-            <svg
+          <svg
             viewBox="0 0 24 24"
+            width="18"
+            height="18"
             fill="none"
             stroke="currentColor"
             strokeWidth="1.8"
             strokeLinecap="round"
             strokeLinejoin="round"
             aria-hidden="true"
-            >
+            focusable="false"
+          >
             <path d="M3 6h18M8 6V4h8v2m3 0-1 15H6L5 6m5 4v7m4-7v7" />
-            </svg>
-
+          </svg>
         </Botao>
 
       </div>

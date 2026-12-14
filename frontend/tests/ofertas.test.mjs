@@ -13,30 +13,38 @@ import {
 
 const encontro = (horario_inicio, horario_fim, dia_semana = 1) => ({ dia_semana, horario_inicio, horario_fim });
 const item = (...encontros) => ({ id_disciplina: 1, encontros });
-const dados = (...disciplinas) => ({ semestre_letivo: '2027.1', data_encerramento: '2027-01-20', disciplinas });
+const dados = (...disciplinas) => ({
+  semestre_letivo: '2027.1', data_publicacao: '2099-01-10', data_encerramento: '2099-01-20', disciplinas,
+});
 
-test('rascunho pode ficar vazio ou sem encontros; publicação exige disciplinas, prazo e encontros', () => {
-  assert.equal(validarDadosOferta(dados(), false), '');
-  assert.equal(validarDadosOferta(dados(item()), false), '');
-  assert.match(validarDadosOferta(dados(), true), /disciplina/);
-  assert.match(validarDadosOferta(dados(item()), true), /encontro/);
-  assert.match(validarDadosOferta({ ...dados(item(encontro('07:30', '09:10'))), data_encerramento: null }, true), /encerramento/);
-  assert.equal(validarDadosOferta(dados(item(encontro('07:30', '09:10'))), true), '');
+test('rascunho pode ficar incompleto; agendamento exige período, disciplinas e encontros', () => {
+  assert.equal(validarDadosOferta({ ...dados(), data_publicacao: null, data_encerramento: null }, 'RASCUNHO'), '');
+  assert.equal(validarDadosOferta(dados(item()), 'RASCUNHO'), '');
+  assert.match(validarDadosOferta(dados(), 'AGENDADA'), /disciplina/);
+  assert.match(validarDadosOferta(dados(item()), 'AGENDADA'), /encontro/);
+  const pronta = dados(item(encontro('07:30', '09:10')));
+  assert.match(validarDadosOferta({ ...pronta, data_publicacao: null }, 'AGENDADA'), /início/);
+  assert.match(validarDadosOferta({ ...pronta, data_encerramento: null }, 'AGENDADA'), /encerramento/);
+  assert.match(validarDadosOferta({ ...pronta, data_encerramento: '2099-01-09' }, 'AGENDADA'), /posterior ao início/);
+  assert.match(validarDadosOferta({ ...pronta, data_publicacao: '2000-01-10' }, 'AGENDADA'), /dia de hoje/);
+  assert.equal(validarDadosOferta({ ...pronta, data_encerramento: pronta.data_publicacao }, 'AGENDADA'), '');
+  assert.equal(validarDadosOferta(pronta, 'AGENDADA'), '');
+  assert.equal(validarDadosOferta({ ...pronta, data_publicacao: '2000-01-10' }, 'PUBLICADA'), '');
 });
 
 test('recusa duplicatas, domingo, horários fora dos blocos UECE e semestres incorretos', () => {
   const e = encontro('07:30', '09:10');
-  assert.match(validarDadosOferta(dados(item(e), item(e)), false), /repita disciplinas/);
-  assert.match(validarDadosOferta(dados(item(e, e)), false), /repita o mesmo encontro/);
+  assert.match(validarDadosOferta(dados(item(e), item(e)), 'RASCUNHO'), /repita disciplinas/);
+  assert.match(validarDadosOferta(dados(item(e, e)), 'RASCUNHO'), /repita o mesmo encontro/);
   for (const horario of [
     encontro('09:10', '07:30'),
     encontro('08:00', '10:00'),
     encontro('07:30', '09:10', 7),
     encontro('18:30', '20:10', 0),
   ]) {
-    assert.match(validarDadosOferta(dados(item(horario)), false), /dia e um horário disponível/);
+    assert.match(validarDadosOferta(dados(item(horario)), 'RASCUNHO'), /dia e um horário disponível/);
   }
-  assert.match(validarDadosOferta({ ...dados(), semestre_letivo: '2027.3' }, false), /semestre/);
+  assert.match(validarDadosOferta({ ...dados(), semestre_letivo: '2027.3' }, 'RASCUNHO'), /semestre/);
 });
 
 test('define os horários oficiais da UECE para manhã, tarde e noite', () => {

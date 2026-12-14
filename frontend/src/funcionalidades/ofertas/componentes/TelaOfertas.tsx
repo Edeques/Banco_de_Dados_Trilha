@@ -7,33 +7,35 @@ import { NotificacaoTemporaria } from '../../../componentes/NotificacaoTemporari
 import { ErroApi, mensagemApi, resultadoIncerto } from '../../../infraestrutura/api';
 import { useAtualizacaoAutomatica } from '../../../infraestrutura/useAtualizacaoAutomatica';
 import { consultarCatalogoOferta, excluirOferta, listarOfertasGestao, mudarSituacaoOferta, salvarOferta } from '../repositorioOfertas';
-import { dataCivil, dataCivilAnteriorAHoje, formatarEncontro, SITUACOES, validarDadosOferta } from '../regrasOfertas';
+import { dataCivil, formatarEncontro, SITUACOES, validarDadosOferta } from '../regrasOfertas';
 import type { CatalogoOferta, OfertaCoordenacao } from '../tipos';
 import { FormularioOferta } from './FormularioOferta';
 
 type Acao = 'publicacao' | 'cancelamento' | 'exclusao';
 type Edicao = { oferta?: OfertaCoordenacao };
 const CONFIRMACOES: Record<Acao, { titulo: string; verbo: string; mensagem: string }> = {
-  publicacao: { titulo: 'Publicar oferta?', verbo: 'Publicar', mensagem: 'A oferta ficará disponível para os alunos do curso. A alteração de situações acadêmicas e a troca de matriz ativa ficarão bloqueadas durante o período.' },
-  cancelamento: { titulo: 'Cancelar oferta?', verbo: 'Cancelar oferta', mensagem: 'A oferta deixará de estar disponível para os alunos. O registro permanecerá no histórico.' },
+  publicacao: { titulo: 'Agendar publicação?', verbo: 'Agendar publicação', mensagem: 'A oferta será aberta automaticamente na data de início e ficará disponível até o fim do dia de encerramento. Os bloqueios acadêmicos valem durante esse período.' },
+  cancelamento: { titulo: 'Cancelar oferta?', verbo: 'Cancelar oferta', mensagem: 'A oferta ficará indisponível para os alunos e seu registro permanecerá no histórico.' },
   exclusao: { titulo: 'Excluir rascunho?', verbo: 'Excluir', mensagem: 'O rascunho, suas disciplinas e seus encontros serão excluídos definitivamente.' },
 };
 
-function CartaoOferta({ oferta, outraPublicada, desabilitado, aoEditar, aoAcao, aoAviso }: {
-  oferta: OfertaCoordenacao; outraPublicada: boolean; desabilitado: boolean;
+function CartaoOferta({ oferta, outraConfirmada, desabilitado, aoEditar, aoAcao, aoAviso }: {
+  oferta: OfertaCoordenacao; outraConfirmada: boolean; desabilitado: boolean;
   aoEditar: () => void; aoAcao: (acao: Acao) => void; aoAviso: (mensagem: string) => void;
 }) {
-  const rascunho = oferta.status === 'RASCUNHO', publicada = oferta.status === 'PUBLICADA';
-  const falhaPublicacao = rascunho ? validarDadosOferta({ semestre_letivo: oferta.semestre_letivo, data_encerramento: oferta.dia_encerramento,
-    disciplinas: oferta.disciplinas }, true) : '';
-  const prazoVencido = dataCivilAnteriorAHoje(oferta.dia_encerramento);
-  const impedimento = outraPublicada ? 'Já existe uma oferta publicada neste curso.' : falhaPublicacao || (prazoVencido ? 'Informe um prazo de encerramento futuro.' : '');
+  const rascunho = oferta.status === 'RASCUNHO';
+  const editavel = rascunho || oferta.status === 'AGENDADA' || oferta.status === 'PUBLICADA';
+  const impedimento = rascunho && (outraConfirmada ? 'Já existe uma oferta agendada ou publicada neste curso.' : validarDadosOferta({
+    semestre_letivo: oferta.semestre_letivo,
+    data_publicacao: oferta.dia_publicacao,
+    data_encerramento: oferta.dia_encerramento,
+    disciplinas: oferta.disciplinas,
+  }, 'AGENDADA'));
   return <article className="oferta-cartao">
     <header><div><small>Oferta · {oferta.semestre_letivo}</small><h3>{oferta.semestre_letivo}</h3></div><span className="oferta-situacao" data-status={oferta.status}>{SITUACOES[oferta.status]}</span></header>
-    <div className="oferta-metricas"><div><small>Encerramento</small><strong>{dataCivil(oferta.dia_encerramento)}</strong></div><div><small>Disciplinas</small><strong>{oferta.disciplinas.length}</strong></div></div>
-    {oferta.data_publicacao && <small className="oferta-ajuda">Publicação: {new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Fortaleza' }).format(new Date(oferta.data_publicacao))}</small>}
-    {(rascunho || publicada) && <div className="oferta-acoes">
-      {rascunho && <Botao disabled={desabilitado} onClick={() => { if (impedimento) aoAviso(impedimento); else aoAcao('publicacao'); }}>Publicar</Botao>}
+    <div className="oferta-metricas"><div><small>Início</small><strong>{dataCivil(oferta.dia_publicacao)}</strong></div><div><small>Encerramento</small><strong>{dataCivil(oferta.dia_encerramento)}</strong></div></div>
+    {editavel && <div className="oferta-acoes">
+      {rascunho && <Botao disabled={desabilitado} onClick={() => { if (impedimento) aoAviso(impedimento); else aoAcao('publicacao'); }}>Agendar publicação</Botao>}
       <Botao variante="secundario" disabled={desabilitado} onClick={aoEditar}>Editar</Botao>
       <Botao variante="destrutivo" disabled={desabilitado} onClick={() => aoAcao(rascunho ? 'exclusao' : 'cancelamento')}>{rascunho ? 'Excluir' : 'Cancelar oferta'}</Botao>
     </div>}
@@ -65,6 +67,7 @@ export function TelaOfertas({ aoVoltar }: { aoVoltar: () => void }) {
   const ativo = useRef(false);
   const acionador = useRef<HTMLElement | null>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
+  const confirmada = ofertas?.find(o => o.status === 'AGENDADA' || o.status === 'PUBLICADA');
   useEffect(() => { ativo.current = true; titulo.current?.focus(); return () => { ativo.current = false; leitura.current?.abort(); }; }, []);
 
   useEffect(() => {
@@ -101,7 +104,7 @@ export function TelaOfertas({ aoVoltar }: { aoVoltar: () => void }) {
 
   useAtualizacaoAutomatica({
     ativa: !edicao && !confirmacao && !ocupado && !recuperar && !consultando && !erroConsulta,
-    prazo: ofertas?.find(o => o.status === 'PUBLICADA')?.data_encerramento,
+    prazo: confirmada?.status === 'AGENDADA' ? confirmada.data_publicacao : confirmada?.data_encerramento,
     atualizar: () => {
       if (!consultaPendente.current) definirTentativa(n => n + 1);
     },
@@ -126,7 +129,11 @@ export function TelaOfertas({ aoVoltar }: { aoVoltar: () => void }) {
     definirNotificacao(anterior => ({ id: (anterior?.id ?? 0) + 1, texto, tipo }));
   }
 
-  async function executar(operacao: () => Promise<OfertaCoordenacao | undefined>, mensagem: string, idExcluido?: number) {
+  async function executar(
+    operacao: () => Promise<OfertaCoordenacao | undefined>,
+    mensagem: string | ((oferta: OfertaCoordenacao | undefined) => string),
+    idExcluido?: number,
+  ) {
     if (escrita.current || recuperar || consultando || erroConsulta) return;
     escrita.current = true;
     definirOcupado(true);
@@ -135,7 +142,7 @@ export function TelaOfertas({ aoVoltar }: { aoVoltar: () => void }) {
       const resultado = await operacao();
       if (!ativo.current) return;
       definirOfertas(lista => resultado ? [resultado, ...(lista ?? []).filter(o => o.id_oferta !== resultado.id_oferta)] : (lista ?? []).filter(o => o.id_oferta !== idExcluido));
-      notificar(mensagem, 'sucesso');
+      notificar(typeof mensagem === 'string' ? mensagem : mensagem(resultado), 'sucesso');
       definirEdicao(null);
       definirConfirmacao(null);
       definirConsultando(true);
@@ -156,8 +163,8 @@ export function TelaOfertas({ aoVoltar }: { aoVoltar: () => void }) {
     }
   }
   const bloqueado = ocupado || consultando || recuperar || !!erroConsulta;
-  const publicada = ofertas?.find(o => o.status === 'PUBLICADA');
-  const atuais = (ofertas ?? []).filter(o => o.status === 'PUBLICADA' || o.status === 'RASCUNHO').sort((a, b) => Number(b.status === 'PUBLICADA') - Number(a.status === 'PUBLICADA') || b.id_oferta - a.id_oferta);
+  const atuais = (ofertas ?? []).filter(o => o.status === 'PUBLICADA' || o.status === 'AGENDADA' || o.status === 'RASCUNHO')
+    .sort((a, b) => Number(b.status !== 'RASCUNHO') - Number(a.status !== 'RASCUNHO') || b.id_oferta - a.id_oferta);
   const historico = (ofertas ?? []).filter(o => o.status === 'ENCERRADA' || o.status === 'CANCELADA').sort((a, b) => b.id_oferta - a.id_oferta);
   function abrirEdicao(oferta?: OfertaCoordenacao) {
     definirErro('');
@@ -166,7 +173,7 @@ export function TelaOfertas({ aoVoltar }: { aoVoltar: () => void }) {
     definirEdicao({ oferta });
   }
   function cartao(o: OfertaCoordenacao) {
-    return <CartaoOferta key={o.id_oferta} oferta={o} outraPublicada={!!publicada && publicada.id_oferta !== o.id_oferta} desabilitado={bloqueado}
+    return <CartaoOferta key={o.id_oferta} oferta={o} outraConfirmada={!!confirmada && confirmada.id_oferta !== o.id_oferta} desabilitado={bloqueado}
       aoEditar={() => abrirEdicao(o)} aoAviso={notificar} aoAcao={acao => {
         acionador.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         definirErro(''); definirConfirmacao({ acao, oferta: o });
@@ -181,10 +188,14 @@ export function TelaOfertas({ aoVoltar }: { aoVoltar: () => void }) {
     {erroConsulta && <div className="oferta-erro" role="alert"><p>{erroConsulta}</p><Botao variante="secundario" disabled={consultando} onClick={() => definirTentativa(n => n + 1)}>Tentar novamente</Botao>{edicao && <Botao variante="texto" onClick={voltarLista}>Voltar às ofertas</Botao>}</div>}
     {!edicao && !recuperar && erro && <p className="oferta-erro" role="alert">{erro}</p>}
     {edicao ? catalogo && <FormularioOferta catalogo={catalogo} oferta={edicao.oferta} ocupado={ocupado} bloqueado={bloqueado} erro={recuperar ? '' : erro}
-      aoSalvar={dados => void executar(() => salvarOferta(dados, edicao.oferta?.id_oferta), edicao.oferta ? 'Oferta atualizada.' : 'Rascunho criado.')}
+      aoSalvar={dados => void executar(() => salvarOferta(dados, edicao.oferta?.id_oferta), resultado => {
+        if (!edicao.oferta) return 'Rascunho criado.';
+        if (edicao.oferta.status === 'AGENDADA' && resultado?.status === 'PUBLICADA') return 'Oferta atualizada e publicada.';
+        return 'Oferta atualizada.';
+      })}
       aoVoltar={voltarLista} /> : ofertas && <>
       <section className="oferta-grupo"><div className="oferta-grade">{atuais.map(cartao)}</div>
-        {!atuais.length && <p className="oferta-vazio">Nenhuma oferta publicada nem rascunho no momento.</p>}</section>
+        {!atuais.length && <p className="oferta-vazio">Nenhuma oferta agendada, publicada ou em rascunho.</p>}</section>
       <details className="oferta-historico"><summary><strong>Histórico de ofertas</strong><span>{historico.length}</span></summary>
         {!historico.length && <p className="oferta-vazio">Nenhuma oferta encerrada ou cancelada.</p>}
         <div className="oferta-grade">{historico.slice(0, limiteHistorico).map(cartao)}</div>
@@ -192,11 +203,17 @@ export function TelaOfertas({ aoVoltar }: { aoVoltar: () => void }) {
       </details>
     </>}
     {confirmacao && <DialogoTrilha titulo={CONFIRMACOES[confirmacao.acao].titulo} ocupado={ocupado} aoFechar={fecharConfirmacao}>
-      <p>Oferta {confirmacao.oferta.semestre_letivo}</p><p>{CONFIRMACOES[confirmacao.acao].mensagem}</p>
+      <p>Oferta {confirmacao.oferta.semestre_letivo}{confirmacao.acao === 'publicacao' &&
+        ` · ${dataCivil(confirmacao.oferta.dia_publicacao)} a ${dataCivil(confirmacao.oferta.dia_encerramento)}`}</p>
+      <p>{CONFIRMACOES[confirmacao.acao].mensagem}</p>
       <div className="oferta-acoes"><Botao variante="secundario" disabled={ocupado} onClick={fecharConfirmacao}>Voltar</Botao>
         <Botao variante={confirmacao.acao === 'publicacao' ? 'primario' : 'destrutivo'} disabled={ocupado} onClick={() => {
           const { oferta: o, acao } = confirmacao;
-          void executar(() => acao === 'exclusao' ? excluirOferta(o) : mudarSituacaoOferta(o, acao), acao === 'publicacao' ? 'Oferta publicada.' : acao === 'cancelamento' ? 'Oferta cancelada.' : 'Rascunho excluído.', acao === 'exclusao' ? o.id_oferta : undefined);
+          void executar(() => acao === 'exclusao' ? excluirOferta(o) : mudarSituacaoOferta(o, acao), resultado => {
+            if (acao === 'exclusao') return 'Rascunho excluído.';
+            if (acao === 'cancelamento') return 'Oferta cancelada.';
+            return resultado?.status === 'PUBLICADA' ? 'Oferta publicada.' : 'Publicação agendada.';
+          }, acao === 'exclusao' ? o.id_oferta : undefined);
         }}>{CONFIRMACOES[confirmacao.acao].verbo}</Botao></div>
     </DialogoTrilha>}
     {(ocupado || consultando) && <CarregamentoSobreposto mensagem={ocupado ? 'Salvando oferta…' : 'Carregando ofertas…'} />}

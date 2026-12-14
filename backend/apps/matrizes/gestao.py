@@ -10,7 +10,7 @@ from rest_framework.exceptions import APIException, NotFound, ValidationError
 
 from apps.disciplinas.models import Disciplina
 from apps.ofertas.models import ItemOferta
-from apps.ofertas.servicos import bloquear_curso, consultar_ofertas
+from apps.ofertas.servicos import bloquear_curso, consultar_ofertas, sincronizar_ofertas
 from apps.planejamentos.models import ItemPlanejamento, Planejamento
 from apps.progresso.models import Progresso
 from apps.usuarios.models import Aluno
@@ -224,6 +224,7 @@ def _motivo_exclusao_matriz(matriz, curriculo, publicada, vinculos):
 
 
 def _dados_gestao(id_curso, matrizes, *, detalhe=False):
+    sincronizar_ofertas(id_curso)
     curriculos = _curriculos([matriz.pk for matriz in matrizes], detalhe=detalhe)
     publicadas, ofertas = consultar_ofertas(id_curso)
     publicada = publicadas.exists()
@@ -247,9 +248,28 @@ def _historico_ofertas(ofertas):
     return set(
         ofertas.filter(
             Q(id_oferta__status__in=['PUBLICADA', 'ENCERRADA'])
-            | Q(id_oferta__data_publicacao__isnull=False)
+            | Q(id_oferta__status='CANCELADA', id_oferta__data_publicacao__isnull=False,
+                id_oferta__cancelada_antes_do_inicio=False)
         ).values_list('id_disciplina_id', flat=True)
     )
+
+
+def _exigir_vinculo_da_oferta_agendada(matriz, id_disciplina=None):
+    if matriz.status != 'VIGENTE':
+        return
+    vinculos = MatrizDisciplina.objects.filter(id_matriz=matriz)
+    if id_disciplina is not None:
+        vinculos = vinculos.filter(id_disciplina_id=id_disciplina)
+    outros_vinculos = MatrizDisciplina.objects.filter(
+        id_matriz__id_curso_id=matriz.id_curso_id, id_matriz__status='VIGENTE',
+    ).exclude(id_matriz=matriz)
+    itens = consultar_ofertas(matriz.id_curso_id)[1]
+    if itens.filter(
+        id_oferta__status='AGENDADA', id_disciplina_id__in=vinculos.values('id_disciplina_id'),
+    ).exclude(id_disciplina_id__in=outros_vinculos.values('id_disciplina_id')).exists():
+        raise ConflitoCurricular(
+            'Uma oferta agendada depende deste vínculo. Ajuste a oferta ou vincule a disciplina a outra matriz vigente.'
+        )
 
 
 def _contar_tipos(curriculo):
@@ -405,6 +425,7 @@ def alterar_situacao(id_curso, id_matriz, situacao):
         _exigir_acao(_motivo_vigencia(matriz, curriculo, publicada))
     else:
         _exigir_acao(_motivo_edicao(matriz, publicada))
+        _exigir_vinculo_da_oferta_agendada(matriz)
     matriz.status = situacao
     matriz.save(update_fields=['status'])
     return detalhar_matriz(id_curso, id_matriz)
@@ -534,5 +555,6 @@ def excluir_item(id_curso, id_matriz, id_item):
     tem_dependentes = any(requisito == id_item for _, requisito in curriculo.relacoes)
     historico = _historico_ofertas(consultar_ofertas(id_curso)[1]) if matriz.status == 'VIGENTE' else set()
     _exigir_acao(_motivo_remocao_item(matriz, item, tem_dependentes, historico, _contar_tipos(curriculo)))
+    _exigir_vinculo_da_oferta_agendada(matriz, item.id_disciplina_id)
     MatrizDisciplina.objects.filter(pk=id_item).delete()
     return detalhar_matriz(id_curso, id_matriz, validar=True)

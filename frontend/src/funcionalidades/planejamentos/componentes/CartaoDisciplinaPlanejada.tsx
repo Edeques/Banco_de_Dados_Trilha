@@ -1,176 +1,353 @@
-import { useRef, useEffect, type DragEvent } from 'react';
-
 import {
-  Botao,
-} from '../../../componentes/Botao';
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent,
+} from 'react';
+import { createPortal } from 'react-dom';
 
-import type {
-  MatrizDisciplinaApi,
-} from '../../../dados/repositorioCatalogo';
-
-import type {
-  ItemPlanejamentoApi,
-} from '../tipos';
+import { Botao } from '../../../componentes/Botao';
+import type { MatrizDisciplinaApi } from '../../../dados/repositorioCatalogo';
+import type { ItemPlanejamentoApi, SemestrePlanejamentoApi } from '../tipos';
 
 
 interface PropriedadesCartaoDisciplina {
   item: ItemPlanejamentoApi;
   disciplina?: MatrizDisciplinaApi;
+  possuiDependencia: boolean;
+  semestresDestino: SemestrePlanejamentoApi[];
   ocupado: boolean;
   arrastando: boolean;
   insercao?: 'antes' | 'depois';
-  podeMover: boolean;
+  podeArrastar: boolean;
   podeSubir: boolean;
   podeDescer: boolean;
-  aoIniciarArraste: (evento: DragEvent<HTMLSpanElement>) => void;
+  aoIniciarArraste: (evento: DragEvent<HTMLElement>) => void;
   aoEncerrarArraste: () => void;
-  aoMover: () => void;
+  aoMoverParaSemestre: (idDestino: number) => void;
   aoSubir: () => void;
   aoDescer: () => void;
   aoRemover: () => void;
 }
 
+interface PosicaoMenu {
+  top: number;
+  left: number;
+}
+
+
+type EtapaMenu = 'acoes' | 'destinos';
+
 
 export function CartaoDisciplinaPlanejada({
   item,
   disciplina,
+  possuiDependencia,
+  semestresDestino,
   ocupado,
   arrastando,
   insercao,
-  podeMover,
+  podeArrastar,
   podeSubir,
   podeDescer,
   aoIniciarArraste,
   aoEncerrarArraste,
-  aoMover,
+  aoMoverParaSemestre,
   aoSubir,
   aoDescer,
   aoRemover,
 }: PropriedadesCartaoDisciplina) {
-
-  const tipo = disciplina?.tipo.toUpperCase();
-
-  const optativa = tipo === 'OPTATIVA';
+  const optativa = disciplina?.tipo.toUpperCase() === 'OPTATIVA';
   const nomeDisciplina = disciplina?.nome ?? `item ${item.id_item_matriz}`;
-  const podeReposicionar = podeMover || podeSubir || podeDescer;
-  const menu = useRef<HTMLDetailsElement>(null);
-  const acionador = useRef<HTMLElement>(null);
+  const arrastavel = !ocupado && podeArrastar;
 
-  useEffect(() => {
-    if ((ocupado || arrastando) && menu.current) menu.current.open = false;
-  }, [ocupado, arrastando]);
+  const acionadorMenu = useRef<HTMLButtonElement>(null);
+  const menuFlutuante = useRef<HTMLDivElement>(null);
+  const [menuAberto, definirMenuAberto] = useState(false);
+  const [etapaMenu, definirEtapaMenu] = useState<EtapaMenu>('acoes');
+  const [posicaoMenu, definirPosicaoMenu] = useState<PosicaoMenu | null>(null);
 
-  function executarAcao(acao: () => void) {
-    if (menu.current) menu.current.open = false;
-    acionador.current?.focus({ preventScroll: true });
-    acao();
+  function fecharMenu(restaurarFoco = true) {
+    definirMenuAberto(false);
+    definirEtapaMenu('acoes');
+    definirPosicaoMenu(null);
+    if (restaurarFoco) {
+      acionadorMenu.current?.focus({ preventScroll: true });
+    }
   }
 
-  const rotuloTipo =
-    tipo === 'OBRIGATORIA'
-      ? 'Obrigatória'
-      : optativa
-        ? 'Optativa'
-        : disciplina?.tipo;
+  useEffect(() => {
+    if (ocupado || arrastando) fecharMenu(false);
+  }, [ocupado, arrastando]);
 
+  useLayoutEffect(() => {
+    if (!menuAberto) return;
 
-  return (
-    <article
-      data-item-planejamento={item.id_item_planejamento}
-      data-insercao={insercao}
-      data-arrastando={arrastando || undefined}
-      tabIndex={-1}
-      aria-label={nomeDisciplina}
-      className={
-        'disciplina-planejada disciplina-planejada--linha' +
+    const atualizarPosicao = () => {
+      const acionador = acionadorMenu.current;
+      const painel = menuFlutuante.current;
+      if (!acionador || !painel) return;
 
-        (optativa
-          ? ' disciplina-planejada--optativa'
-          : '') +
+      const limitesAcionador = acionador.getBoundingClientRect();
+      const limitesPainel = painel.getBoundingClientRect();
+      const margem = 10;
+      const intervalo = 7;
+      const larguraViewport = document.documentElement.clientWidth || window.innerWidth;
+      const alturaViewport = window.innerHeight;
+      const larguraPainel = Math.min(limitesPainel.width, larguraViewport - margem * 2);
+      const alturaPainel = Math.min(limitesPainel.height, alturaViewport - margem * 2);
 
-        (!disciplina
-          ? ' disciplina-planejada--indisponivel'
-          : '')
-      }
-    >
+      const espacoAbaixo = alturaViewport - limitesAcionador.bottom - intervalo - margem;
+      const espacoAcima = limitesAcionador.top - intervalo - margem;
+      const abrirAcima = espacoAbaixo < alturaPainel && espacoAcima > espacoAbaixo;
 
-      <div className="disciplina-planejada__linha">
-    {podeReposicionar && (
-      <span
-        className="disciplina-planejada__alca"
-        draggable={!ocupado}
-        onDragStart={aoIniciarArraste}
-        onDragEnd={aoEncerrarArraste}
-        aria-hidden="true"
-        title="Arrastar disciplina"
-      >
-        <svg viewBox="0 0 16 20" width="14" height="17" fill="currentColor">
-          <circle cx="5" cy="4" r="1.5" />
-          <circle cx="11" cy="4" r="1.5" />
-          <circle cx="5" cy="10" r="1.5" />
-          <circle cx="11" cy="10" r="1.5" />
-          <circle cx="5" cy="16" r="1.5" />
-          <circle cx="11" cy="16" r="1.5" />
-        </svg>
-      </span>
-    )}
+      const top = abrirAcima
+        ? Math.max(margem, limitesAcionador.top - alturaPainel - intervalo)
+        : Math.min(
+            alturaViewport - alturaPainel - margem,
+            limitesAcionador.bottom + intervalo,
+          );
 
-        <div className="disciplina-planejada__conteudo-linha">
-          <h4 className="disciplina-planejada__nome">
-            {disciplina?.nome ?? 'Disciplina indisponível'}
-          </h4>
-          {disciplina ? (
-            <div className="disciplina-planejada__detalhes">
-              <span>{disciplina.codigo}</span>
-              <span>{rotuloTipo}</span>
-              <span>{disciplina.creditos} cr · {disciplina.horas} h</span>
-            </div>
-          ) : (
-            <p>Dados curriculares indisponíveis.</p>
-          )}
-        </div>
+      const left = Math.min(
+        Math.max(margem, limitesAcionador.right - larguraPainel),
+        larguraViewport - larguraPainel - margem,
+      );
 
-        <details
-          className="disciplina-planejada__menu"
-          ref={menu}
-          onBlur={evento => {
-            if (evento.relatedTarget && !evento.currentTarget.contains(evento.relatedTarget)) {
-              evento.currentTarget.open = false;
-            }
-          }}
-          onKeyDown={evento => {
-            if (evento.key === 'Escape' && evento.currentTarget.open) {
-              evento.preventDefault();
-              evento.currentTarget.open = false;
-              acionador.current?.focus();
-            }
+      definirPosicaoMenu(atual => (
+        atual && Math.abs(atual.top - top) < 1 && Math.abs(atual.left - left) < 1
+          ? atual
+          : { top, left }
+      ));
+    };
+
+    atualizarPosicao();
+    window.addEventListener('resize', atualizarPosicao);
+    window.addEventListener('scroll', atualizarPosicao, true);
+
+    return () => {
+      window.removeEventListener('resize', atualizarPosicao);
+      window.removeEventListener('scroll', atualizarPosicao, true);
+    };
+  }, [menuAberto, etapaMenu, semestresDestino.length]);
+
+  useEffect(() => {
+    if (!menuAberto) return;
+
+    function tratarCliqueFora(evento: PointerEvent) {
+      const alvo = evento.target;
+      if (!(alvo instanceof Node)) return;
+      if (acionadorMenu.current?.contains(alvo) || menuFlutuante.current?.contains(alvo)) return;
+      fecharMenu(false);
+    }
+
+    function tratarTecla(evento: KeyboardEvent) {
+      if (evento.key !== 'Escape') return;
+      evento.preventDefault();
+      evento.stopPropagation();
+      fecharMenu();
+    }
+
+    document.addEventListener('pointerdown', tratarCliqueFora, true);
+    document.addEventListener('keydown', tratarTecla, true);
+
+    return () => {
+      document.removeEventListener('pointerdown', tratarCliqueFora, true);
+      document.removeEventListener('keydown', tratarTecla, true);
+    };
+  }, [menuAberto]);
+
+  useEffect(() => {
+    if (!menuAberto) return;
+    const primeiroBotao = menuFlutuante.current?.querySelector<HTMLButtonElement>(
+      'button:not(:disabled)',
+    );
+    primeiroBotao?.focus({ preventScroll: true });
+  }, [menuAberto, etapaMenu]);
+
+  function iniciarArraste(evento: DragEvent<HTMLElement>) {
+    const alvo = evento.target instanceof Element ? evento.target : null;
+    if (alvo?.closest('button, summary, a, input, select, textarea')) {
+      evento.preventDefault();
+      return;
+    }
+    aoIniciarArraste(evento);
+  }
+
+  function alternarMenu() {
+    if (ocupado) return;
+    if (menuAberto) {
+      fecharMenu(false);
+      return;
+    }
+    definirEtapaMenu('acoes');
+    definirPosicaoMenu(null);
+    definirMenuAberto(true);
+  }
+
+  function escolherDestino(idDestino: number) {
+    if (ocupado || !semestresDestino.some(semestre => semestre.id_semestre_planejamento === idDestino)) {
+      return;
+    }
+    fecharMenu();
+    aoMoverParaSemestre(idDestino);
+  }
+
+  function excluirDisciplina() {
+    fecharMenu();
+    aoRemover();
+  }
+
+  const menuPortal = menuAberto && typeof document !== 'undefined'
+    ? createPortal(
+        <div
+          ref={menuFlutuante}
+          className="disciplina-planejada__menu-flutuante"
+          role="menu"
+          aria-label={etapaMenu === 'acoes' ? `Ações de ${nomeDisciplina}` : `Mover ${nomeDisciplina} para outro semestre`}
+          data-etapa-menu={etapaMenu}
+          style={{
+            top: posicaoMenu?.top ?? -10000,
+            left: posicaoMenu?.left ?? -10000,
+            visibility: posicaoMenu ? 'visible' : 'hidden',
           }}
         >
-          <summary
-            ref={acionador}
+          {etapaMenu === 'acoes' ? (
+            <>
+              <Botao
+                variante="texto"
+                className="disciplina-planejada__menu-opcao disciplina-planejada__menu-mover"
+                disabled={ocupado || semestresDestino.length === 0}
+                role="menuitem"
+                onClick={() => definirEtapaMenu('destinos')}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 12h15m-6-6 6 6-6 6" />
+                </svg>
+                <span>Mover</span>
+                <svg className="disciplina-planejada__menu-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m9 5 7 7-7 7" />
+                </svg>
+              </Botao>
+              <Botao
+                variante="destrutivo"
+                className="disciplina-planejada__menu-opcao disciplina-planejada__menu-excluir"
+                disabled={ocupado}
+                role="menuitem"
+                onClick={excluirDisciplina}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" />
+                </svg>
+                <span>Excluir</span>
+              </Botao>
+            </>
+          ) : (
+            <>
+              <Botao
+                variante="texto"
+                className="disciplina-planejada__menu-opcao disciplina-planejada__menu-voltar"
+                role="menuitem"
+                onClick={() => definirEtapaMenu('acoes')}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M19 12H5m7-7-7 7 7 7" />
+                </svg>
+                <span>Escolher semestre</span>
+              </Botao>
+              <div className="disciplina-planejada__menu-destinos" role="group" aria-label="Semestres disponíveis">
+                {semestresDestino.length > 0 ? semestresDestino.map(semestre => (
+                  <Botao
+                    key={semestre.id_semestre_planejamento}
+                    variante="texto"
+                    className="disciplina-planejada__menu-opcao disciplina-planejada__menu-destino"
+                    role="menuitem"
+                    disabled={ocupado}
+                    onClick={() => escolherDestino(semestre.id_semestre_planejamento)}
+                  >
+                    <span>{semestre.nome}</span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m9 5 7 7-7 7" />
+                    </svg>
+                  </Botao>
+                )) : (
+                  <p className="disciplina-planejada__menu-sem-destinos">
+                    Não há outros semestres disponíveis.
+                  </p>
+                )}
+              </div>
+            </>
+          )}
+        </div>,
+        document.body,
+      )
+    : null;
+
+  return (
+    <>
+      <article
+        data-item-planejamento={item.id_item_planejamento}
+        data-insercao={insercao}
+        data-arrastando={arrastando || undefined}
+        tabIndex={arrastavel ? 0 : -1}
+        aria-label={nomeDisciplina}
+        aria-roledescription="disciplina arrastável"
+        aria-keyshortcuts={podeSubir || podeDescer ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
+        aria-description={podeSubir || podeDescer ? 'Use Alt mais seta para cima ou para baixo para reordenar.' : undefined}
+        draggable={arrastavel}
+        onKeyDown={evento => {
+          if (evento.target !== evento.currentTarget || !evento.altKey || ocupado) return;
+          if (evento.key === 'ArrowUp' && podeSubir) {
+            evento.preventDefault();
+            aoSubir();
+          } else if (evento.key === 'ArrowDown' && podeDescer) {
+            evento.preventDefault();
+            aoDescer();
+          }
+        }}
+        onDragStart={iniciarArraste}
+        onDragEnd={aoEncerrarArraste}
+        className={
+          'disciplina-planejada disciplina-planejada--linha' +
+          (arrastavel ? ' disciplina-planejada--arrastavel' : '') +
+          (optativa ? ' disciplina-planejada--optativa' : '') +
+          (!disciplina ? ' disciplina-planejada--indisponivel' : '') +
+          (possuiDependencia ? ' disciplina-planejada--com-dependencia' : '')
+        }
+      >
+        <div className="disciplina-planejada__linha">
+          <div className="disciplina-planejada__conteudo-linha">
+            <div className="disciplina-planejada__identificacao">
+              <h4 className="disciplina-planejada__nome">
+                {disciplina?.nome ?? 'Disciplina indisponível'}
+              </h4>
+              {optativa && (
+                <span className="disciplina-planejada__tipo">Optativa</span>
+              )}
+            </div>
+            {!disciplina && (
+              <p className="disciplina-planejada__indisponibilidade">
+                Dados curriculares indisponíveis.
+              </p>
+            )}
+          </div>
+
+          <button
+            ref={acionadorMenu}
+            type="button"
+            className="disciplina-planejada__menu-acionador"
             data-acao-disciplina="menu"
             aria-label={`Ações de ${nomeDisciplina}`}
-            aria-disabled={ocupado || undefined}
-            onClick={evento => { if (ocupado) evento.preventDefault(); }}
+            aria-haspopup="menu"
+            aria-expanded={menuAberto}
+            disabled={ocupado}
+            onClick={alternarMenu}
           >
-            <span aria-hidden="true">⋯</span>
-          </summary>
-          <div className="disciplina-planejada__menu-acoes">
-            <Botao variante="texto" disabled={ocupado || !podeMover} onClick={() => executarAcao(aoMover)}>
-              Mover para…
-            </Botao>
-            <Botao variante="texto" disabled={ocupado || !podeSubir} onClick={() => executarAcao(aoSubir)}>
-              Subir
-            </Botao>
-            <Botao variante="texto" disabled={ocupado || !podeDescer} onClick={() => executarAcao(aoDescer)}>
-              Descer
-            </Botao>
-            <Botao variante="destrutivo" onClick={() => executarAcao(aoRemover)} disabled={ocupado}>
-              Remover
-            </Botao>
-          </div>
-        </details>
-      </div>
-    </article>
+            <span aria-hidden="true">⋮</span>
+          </button>
+        </div>
+      </article>
+      {menuPortal}
+    </>
   );
 }

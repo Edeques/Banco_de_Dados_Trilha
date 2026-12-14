@@ -46,7 +46,8 @@ class ItemOfertaSerializer(CamposEstritos):
 
 class DadosOfertaSerializer(CamposEstritos):
     semestre_letivo = serializers.RegexField(r'^[0-9]{4}\.[12]$', max_length=6)
-    # Data civil em Fortaleza; o serviço persiste o instante exclusivo do dia seguinte.
+    # Datas civis em Fortaleza; o serviço define os limites do período.
+    data_publicacao = serializers.DateField(required=False, allow_null=True, input_formats=['%Y-%m-%d'])
     data_encerramento = serializers.DateField(required=False, allow_null=True, input_formats=['%Y-%m-%d'])
     disciplinas = ItemOfertaSerializer(many=True, required=False)
     revisao = serializers.CharField(required=False, max_length=64)
