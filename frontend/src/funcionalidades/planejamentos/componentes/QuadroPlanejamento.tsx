@@ -179,10 +179,10 @@ export function QuadroPlanejamento({
     });
     const antesDe = ids[limite] ?? null;
     const origem = ids.indexOf(item.id_item_planejamento);
-    const destino = obterPosicaoSoltura(ids, item.id_item_planejamento, antesDe);
+    const destino = obterPosicaoSoltura(ids, item.id_item_planejamento, antesDe) ?? origem;
     const posicaoOrigem = posicoes[origem];
-    const posicaoDestino = destino === null ? undefined : posicoes[destino];
-    if (destino === null || !posicaoOrigem || !posicaoDestino) {
+    const posicaoDestino = posicoes[destino];
+    if (origem < 0 || !posicaoOrigem || !posicaoDestino) {
       return { idSemestre, antesDe, previsao: null };
     }
 
@@ -311,9 +311,11 @@ export function QuadroPlanejamento({
                   onDragEnter={evento => indicarAlvo(evento, idSemestre)}
                   onDragOver={evento => indicarAlvo(evento, idSemestre)}
                   onDragLeave={evento => {
-                    if (!(evento.relatedTarget instanceof Node) || !evento.currentTarget.contains(evento.relatedTarget)) {
-                      definirAlvoArraste(atual => atual?.idSemestre === idSemestre ? null : atual);
-                    }
+                    if (evento.relatedTarget instanceof Node && evento.currentTarget.contains(evento.relatedTarget)) return;
+                    const limites = evento.currentTarget.getBoundingClientRect();
+                    if (evento.clientX >= limites.left && evento.clientX < limites.right &&
+                        evento.clientY >= limites.top && evento.clientY < limites.bottom) return;
+                    definirAlvoArraste(atual => atual?.idSemestre === idSemestre ? null : atual);
                   }}
                   onDrop={evento => soltarDisciplina(evento, semestre)}
                 >

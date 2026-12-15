@@ -309,7 +309,7 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
         aoPedirVigencia={pedirVigencia}
         aoPedirExclusao={pedirExclusaoMatriz} />}
 
-      {tela.tipo === 'criacao' && <section className="painel-trilha coord-dados-matriz coord-criacao-matriz" aria-label="Dados da nova matriz">
+      {tela.tipo === 'criacao' && <section className="painel-trilha coord-dados-matriz" aria-label="Dados da nova matriz">
         <div className="painel-trilha__conteudo">
           <FormularioMatriz ref={formularioMatriz} ocupado={ocupado} bloqueado={recuperar}
             modelos={{ idCurso, matrizes: tela.matrizes }}
@@ -329,6 +329,7 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
               : <p>{matriz.acoes.editar}</p>)}
             <FormularioMatriz key={`${matriz.id_matriz}:${versaoFormularioMatriz}`} ref={formularioMatriz}
               matriz={matriz} ocupado={ocupado} bloqueado={bloquearEscrita} somenteConsulta={!!matriz.acoes.editar}
+              motivoConsulta={matriz.status === 'ARQUIVADA' ? 'A matriz está arquivada.' : matriz.acoes.editar ?? undefined}
               aoSalvar={dados => void executar(() => salvarMatriz(idCurso, dados, matriz.id_matriz), confirmada => {
                 mostrarMatriz(confirmada);
                 definirVersaoFormularioMatriz(atual => atual + 1);

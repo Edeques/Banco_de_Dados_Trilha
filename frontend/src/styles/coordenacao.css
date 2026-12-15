@@ -166,39 +166,6 @@
 .coord-dados-matriz > .painel-trilha__cabecalho { padding: 10px 16px; }
 .coord-form-matriz { gap: .75rem; }
 .coord-form-matriz[data-criando] button[type=submit]:disabled { opacity: 1; }
-.coord-criacao-matriz.painel-trilha {
-  border-top: 3px solid var(--cor-primaria);
-  border-radius: 12px;
-}
-.coord-criacao-matriz > .painel-trilha__conteudo { padding: clamp(14px, 2.5vw, 28px); }
-.coord-criacao-matriz .coord-form-matriz { gap: 16px; }
-.coord-criacao-matriz .coord-campos-matriz {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-self: start;
-  gap: 12px;
-  padding: 12px 16px 16px;
-  border: 1px solid #d9e7dd;
-  border-radius: 10px;
-}
-.coord-criacao-matriz .coord-campos-matriz > .campo-flutuante:has(#matriz-titulo),
-.coord-criacao-matriz .coord-acoes,
-.coord-criacao-matriz .coord-form-matriz > .aviso-acesso { grid-column: 1 / -1; }
-.coord-criacao-legenda {
-  padding-inline: 6px;
-  color: var(--cor-primaria-escura);
-  font-weight: 750;
-}
-.coord-criacao-matriz .coord-modelo {
-  min-width: 0;
-  align-self: start;
-  padding: clamp(12px, 2vw, 20px);
-  background: #f4faf6;
-}
-.coord-criacao-matriz .coord-modelo-sem-origem { padding-block: 6px 2px; }
-.coord-criacao-matriz .coord-acoes { padding-top: 14px; border-top: 1px solid #dce8df; }
-@media (min-width: 801px) {
-  .coord-criacao-matriz .coord-form-matriz { grid-template-columns: minmax(0, .75fr) minmax(0, 1.25fr); }
-}
 .coord-modelo {
   display: grid;
   gap: .75rem;
@@ -260,8 +227,9 @@
 .coord-modelo-revisao summary strong { background: #e4f2e7; border-radius: 999px; padding: 2px 7px; }
 .coord-modelo-revisao > p { padding: 5px 16px 16px; }
 .coord-modelo-revisao ul { display: grid; gap: 8px; list-style: none; padding: 5px 16px 16px; margin: 0; font-size: .84rem; max-height: 310px; overflow: auto; }
-.coord-modelo-revisao li { display: grid; gap: 4px; padding: 9px 11px; border: 1px solid #dce8df; border-radius: 8px; background: #f8fbf8; }
-.coord-revisao-disciplina { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
+.coord-modelo-revisao .coord-disciplina { grid-template-columns: minmax(0, 1fr) auto; border: 1px solid #dce8df; border-radius: 8px; background: #fff; }
+.coord-modelo-revisao .coord-disciplina + .coord-disciplina { border-top: 1px solid #dce8df; }
+.coord-revisao-disciplina { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .coord-modelo-revisao li em { color: #805716; font-size: .73rem; font-style: normal; }
 .coord-campos {
   display: grid;
@@ -406,10 +374,8 @@
 
 .coord-ementa { display: grid; gap: .35rem; font-size: .85rem; font-weight: 650; color: #245039; }
 .coord-campo-protegido { position: relative; }
-.coord-form .coord-campo-protegido [readonly] {
-  background: var(--cor-superficie);
-  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Crect x='4' y='8' width='12' height='10' rx='2' fill='%23174d29' stroke='white'/%3E%3Cpath d='M7 8V6a3 3 0 0 1 6 0v2' fill='none' stroke='%23174d29' stroke-width='2'/%3E%3Ccircle cx='10' cy='13' r='1.2' fill='white'/%3E%3C/svg%3E") 10 10, not-allowed;
-}
+.coord-campo-protegido:has([readonly]) { cursor: not-allowed; }
+.coord-campo-protegido:has([readonly]) > :is(.campo-flutuante, label, textarea) { pointer-events: none; }
 .coord-motivo-protecao {
   position: absolute;
   inset: auto auto calc(100% - 1px) 0;
@@ -417,16 +383,18 @@
   visibility: hidden;
   width: max-content;
   max-width: min(17rem, 100%);
-  padding: 7px 10px;
-  border-radius: 6px;
-  background: var(--cor-primaria-escura);
-  color: var(--cor-texto-invertido);
+  padding: 5px 8px;
+  border: 1px solid #cbd8ce;
+  border-radius: 5px;
+  background: #fff;
+  color: #334b3b;
   font-size: .75rem;
-  font-weight: 650;
+  font-weight: 500;
   line-height: 1.4;
-  box-shadow: 0 3px 12px #123d2750;
+  box-shadow: 0 2px 6px #123d2720;
+  pointer-events: none;
 }
-.coord-campo-protegido:is(:hover, :focus-within) .coord-motivo-protecao { visibility: visible; }
+.coord-campo-protegido:has([readonly]):hover .coord-motivo-protecao { visibility: visible; }
 .coord-ementa .coord-motivo-protecao { inset-block: calc(100% - 1px) auto; }
 .coord-ementa textarea {
   width: 100%;

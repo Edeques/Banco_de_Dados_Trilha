@@ -411,11 +411,10 @@
 .matricula-horarios--destaque li { padding: 5px 7px; border: 1px solid #d7e8db; border-radius: 6px; background: #fff; color: #315641; font-size: .72rem; font-weight: 700; }
 
 @media (min-width: 851px) {
-  .oferta-formulario { height: clamp(360px, calc(100svh - 250px), 740px); }
+  .oferta-formulario { height: auto; }
 }
 @media (min-width: 641px) and (max-width: 850px) {
-  .oferta-formulario { height: clamp(360px, calc(100svh - 250px), 680px); }
-  .oferta-editor-grade { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
+  .oferta-formulario { height: auto; }
 }
 @media (max-width: 640px) {
   .oferta-formulario { height: auto; min-height: 0; max-height: none; overflow: visible; grid-template-rows: auto auto auto auto; }
@@ -467,6 +466,48 @@
   .oferta-catalogo, .oferta-itens-editor { min-height: 0; max-height: none; }
   .oferta-encontros-salvos { max-height: none; overflow: visible; }
 }
+
+/* Os painéis seguem o fluxo da página e a lista usa o estilo de seleção da matriz. */
+.ofertas-tela > .oferta-formulario {
+  flex: none;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  grid-template-rows: none;
+}
+.ofertas-tela .oferta-editor-grade {
+  height: auto;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.ofertas-tela .oferta-editor-grade > .oferta-painel {
+  display: grid;
+  height: auto;
+  overflow: visible;
+  align-content: start;
+}
+.ofertas-tela .oferta-catalogo {
+  display: grid;
+  gap: 8px;
+  max-height: min(55vh, 480px);
+  padding: 5px;
+  overflow: auto;
+}
+.ofertas-tela .oferta-escolha {
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #cbdacd;
+  border-left: 4px solid #189347;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 3px 10px #0c4b250f;
+}
+.ofertas-tela .oferta-escolha[data-selecionada="true"] { background: #f5fbf6; }
+.ofertas-tela .oferta-escolha__conteudo > strong { font-size: .88rem; }
+.ofertas-tela .oferta-escolha__codigo { font-size: .75rem; }
+.ofertas-tela .oferta-itens-editor { max-height: none; overflow: visible; }
 
 /* Resumo e cartões de Matrícula com menor altura e prazo em destaque. */
 .matricula-resumo { align-items: center; gap: 14px; }

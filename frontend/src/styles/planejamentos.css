@@ -2423,7 +2423,7 @@
 
 .semestre-planejado__posicao-disciplina > .disciplina-planejada {
   transform: translateY(var(--deslocamento-vertical, 0px));
-  transition: transform 170ms ease-out, opacity 140ms ease;
+  transition: transform 220ms cubic-bezier(.2, .75, .25, 1), opacity 140ms ease;
 }
 
 .semestre-planejado__posicao-disciplina[data-origem-reordenacao] > .disciplina-planejada {

@@ -136,7 +136,7 @@ export function FormularioDisciplina({ disciplina, disciplinas, ocupado, ref, ao
         <div className="coord-disciplina-codigo coord-campo-protegido">
           <CampoFlutuante id="disc-codigo" rotulo="Código" required maxLength={50}
             {...atributosCodigo} aria-describedby={disciplina ? 'disc-codigo-motivo' : atributosCodigo['aria-describedby']}
-            value={codigo} readOnly={!!disciplina} autoFocus={!disciplina}
+            value={codigo} readOnly={!!disciplina} tabIndex={disciplina ? -1 : undefined} autoFocus={!disciplina}
             onChange={evento => {
               definirCodigo(evento.target.value.replace(/\s/g, '').toUpperCase());
               definirRevisao(atual => atual + 1);
@@ -148,7 +148,7 @@ export function FormularioDisciplina({ disciplina, disciplinas, ocupado, ref, ao
         <div className="coord-disciplina-nome coord-campo-protegido">
           <CampoFlutuante id="disc-nome" rotulo="Nome" required maxLength={255}
             {...atributosNome} aria-describedby={geraisBloqueados ? 'disc-nome-motivo' : atributosNome['aria-describedby']}
-            value={reaproveitada?.nome ?? nome} readOnly={geraisBloqueados}
+            value={reaproveitada?.nome ?? nome} readOnly={geraisBloqueados} tabIndex={geraisBloqueados ? -1 : undefined}
             onChange={evento => definirNome(evento.target.value)} />
           {geraisBloqueados && <span id="disc-nome-motivo" className="coord-motivo-protecao" role="tooltip">{motivoCamposGerais}</span>}
         </div>
@@ -197,7 +197,7 @@ export function FormularioDisciplina({ disciplina, disciplinas, ocupado, ref, ao
           type="number" min={0} max={INTEIRO_MAXIMO} required defaultValue={disciplina?.min_creditos ?? 0} />
         <div className="coord-ementa coord-largura coord-campo-protegido">
           <label htmlFor="disc-ementa">Ementa (opcional)</label>
-          <textarea id="disc-ementa" rows={2} readOnly={geraisBloqueados}
+          <textarea id="disc-ementa" rows={2} readOnly={geraisBloqueados} tabIndex={geraisBloqueados ? -1 : undefined}
             aria-describedby={geraisBloqueados ? 'disc-ementa-motivo' : undefined}
             value={reaproveitada ? reaproveitada.ementa ?? '' : ementa}
             onChange={evento => definirEmenta(evento.target.value)} />

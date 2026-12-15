@@ -225,7 +225,7 @@ export function TelaFluxograma() {
                 <li data-estado="cursando"><i aria-hidden="true" />Cursando</li>
                 <li data-estado="liberada"><i aria-hidden="true" />Liberada para cursar</li>
                 <li data-estado="bloqueada"><i aria-hidden="true" />Bloqueada por requisitos</li>
-                <li data-estado="ofertada"><i aria-hidden="true" />Ofertada e liberada</li>
+                {visao.bloqueado_por_oferta && <li data-estado="ofertada"><i aria-hidden="true" />Ofertada e liberada</li>}
               </ul>
               <div className="fluxo-acoes">
                 <label className="fluxo-zoom">

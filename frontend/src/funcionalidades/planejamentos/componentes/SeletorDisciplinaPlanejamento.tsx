@@ -164,7 +164,7 @@ export function SeletorDisciplinaPlanejamento({
               </svg>
             </span>
             <div>
-              <span>Adicionar ao planejamento</span>
+              <span>Adicionar ao</span>{' '}
               <strong>{semestre.nome}</strong>
             </div>
           </div>

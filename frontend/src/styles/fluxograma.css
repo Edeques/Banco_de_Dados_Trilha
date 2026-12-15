@@ -427,11 +427,8 @@
 .fluxo-optativa__nome { font-size: .88rem; line-height: 1.25; overflow-wrap: anywhere; }
 .fluxo-optativa__requisitos { display: grid; gap: 4px; font-size: .73rem; line-height: 1.4; color: #466552; }
 .fluxo-optativa__requisitos > strong { color: #345c42; }
-.fluxo-optativa__lista { display: flex; flex-wrap: wrap; gap: 4px; }
-.fluxo-optativa__lista > span {
-  padding: 2px 5px; border: 1px solid #d7e7da; border-radius: 5px;
-  background: #fff; overflow-wrap: anywhere;
-}
+.fluxo-optativa__lista { display: grid; gap: 2px; }
+.fluxo-optativa__lista > span { overflow-wrap: anywhere; }
 .fluxo-optativa__rodape {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: 6px; margin-top: auto; padding-top: 9px; border-top: 1px solid #dfebe1;
@@ -468,10 +465,10 @@
 .fluxo-painel > .fluxo-aviso,
 .fluxo-painel > .progresso-feedback,
 .fluxo-optativas > .progresso-feedback { margin: 10px 16px 0; }
-.fluxo-aviso--oferta { border-color: #a9d3df; background: #eef8fa; color: #17566c; flex-wrap: nowrap; }
+.fluxo-aviso--oferta { border-color: #e2c37f; background: #fff9e9; color: #76551c; flex-wrap: nowrap; }
 .fluxo-aviso--oferta .fluxo-aviso__icone {
   display: inline-grid; place-items: center; flex: 0 0 22px; height: 22px;
-  border-radius: 6px; background: #d5edf4; color: #17566c; font-weight: 800;
+  border-radius: 6px; background: #f7e7ba; color: #76551c; font-weight: 800;
 }
 .fluxo-aviso--oferta p { margin-top: 3px; }
 .progresso-feedback { border-color: #f0c8c6; background: #fff5f4; color: #92302b; }
