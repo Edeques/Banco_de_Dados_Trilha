@@ -9,6 +9,7 @@ import {
 import {
   Botao,
 } from '../../../componentes/Botao';
+import { CarregamentoSobreposto } from '../../../componentes/CarregamentoSobreposto';
 
 import {
   DialogoTrilha,
@@ -457,21 +458,7 @@ export function TelaPlanejamentos({
 
 
       {estado.situacao === 'carregando' && (
-
-        <div
-          className="planejamentos-estado"
-          role="status"
-        >
-
-          <span
-            className="planejamentos-carregamento"
-            aria-hidden="true"
-          />
-
-          <p>Carregando planejamentos...</p>
-
-        </div>
-
+        <CarregamentoSobreposto mensagem="Carregando planejamentos…" />
       )}
 
 

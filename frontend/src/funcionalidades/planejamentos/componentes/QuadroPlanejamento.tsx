@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react';
 
 import type {
   MatrizDisciplinaApi,
@@ -44,6 +44,7 @@ interface PropriedadesQuadroPlanejamento {
 interface AlvoArraste {
   idSemestre: number;
   antesDe: number | null;
+  previsao: { origem: number; destino: number; topo: number; altura: number } | null;
 }
 
 const totaisZerados = { creditos: 0, horas: 0, incompleto: false };
@@ -164,17 +165,30 @@ export function QuadroPlanejamento({
   }
 
   function obterAlvoArraste(evento: DragEvent<HTMLElement>, idSemestre: number): AlvoArraste {
-    const proximo = itemArrastado.current?.id_semestre_planejamento === idSemestre
-      ? Array.from(evento.currentTarget.querySelectorAll<HTMLElement>('[data-item-planejamento]')).find(cartao => {
-          const limites = cartao.getBoundingClientRect();
-          return evento.clientY < limites.top + limites.height / 2;
-        })
-      : undefined;
+    const item = itemArrastado.current;
+    if (!item || item.id_semestre_planejamento !== idSemestre) {
+      return { idSemestre, antesDe: null, previsao: null };
+    }
 
-    return {
-      idSemestre,
-      antesDe: proximo ? Number(proximo.dataset.itemPlanejamento) : null,
-    };
+    // As posições ficam paradas enquanto os cartões internos deslizam.
+    const posicoes = Array.from(evento.currentTarget.querySelectorAll<HTMLElement>('[data-posicao-disciplina]'));
+    const ids = posicoes.map(posicao => Number(posicao.dataset.posicaoDisciplina));
+    const limite = posicoes.findIndex(posicao => {
+      const limites = posicao.getBoundingClientRect();
+      return evento.clientY < limites.top + limites.height / 2;
+    });
+    const antesDe = ids[limite] ?? null;
+    const origem = ids.indexOf(item.id_item_planejamento);
+    const destino = obterPosicaoSoltura(ids, item.id_item_planejamento, antesDe);
+    const posicaoOrigem = posicoes[origem];
+    const posicaoDestino = destino === null ? undefined : posicoes[destino];
+    if (destino === null || !posicaoOrigem || !posicaoDestino) {
+      return { idSemestre, antesDe, previsao: null };
+    }
+
+    const altura = posicaoOrigem.offsetHeight;
+    const topo = posicaoDestino.offsetTop + (destino > origem ? posicaoDestino.offsetHeight - altura : 0);
+    return { idSemestre, antesDe, previsao: { origem, destino, topo, altura } };
   }
 
   function indicarAlvo(evento: DragEvent<HTMLElement>, idSemestre: number) {
@@ -186,7 +200,8 @@ export function QuadroPlanejamento({
     evento.dataTransfer.dropEffect = 'move';
     const alvo = obterAlvoArraste(evento, idSemestre);
     definirAlvoArraste(atual =>
-      atual?.idSemestre === alvo.idSemestre && atual.antesDe === alvo.antesDe ? atual : alvo
+      atual?.idSemestre === alvo.idSemestre && atual.antesDe === alvo.antesDe &&
+      atual.previsao?.topo === alvo.previsao?.topo && atual.previsao?.altura === alvo.previsao?.altura ? atual : alvo
     );
   }
 
@@ -279,6 +294,8 @@ export function QuadroPlanejamento({
               const itens = ordenarDisciplinas(semestre.disciplinas);
               const idSemestre = semestre.id_semestre_planejamento;
               const alvo = !ocupado && alvoArraste?.idSemestre === idSemestre ? alvoArraste : null;
+              const previsao = alvo?.previsao;
+              const arrasteEntreSemestres = alvo !== null && itemArrastado.current?.id_semestre_planejamento !== idSemestre;
 
 
               return (
@@ -288,6 +305,7 @@ export function QuadroPlanejamento({
                   }
                   className="semestre-planejado"
                   aria-label={semestre.nome}
+                  onDragEnter={evento => indicarAlvo(evento, idSemestre)}
                   onDragOver={evento => indicarAlvo(evento, idSemestre)}
                   onDragLeave={evento => {
                     if (!(evento.relatedTarget instanceof Node) || !evento.currentTarget.contains(evento.relatedTarget)) {
@@ -355,8 +373,16 @@ export function QuadroPlanejamento({
 
                   <div
                     className="semestre-planejado__disciplinas"
-                    data-alvo-arraste={alvo !== null || undefined}
+                    data-alvo-arraste={arrasteEntreSemestres || undefined}
+                    data-arraste-ativo={idArrastado !== null || undefined}
                   >
+                    {previsao && (
+                      <div
+                        className="semestre-planejado__espaco-insercao"
+                        style={{ top: previsao.topo, height: previsao.altura }}
+                        aria-hidden="true"
+                      />
+                    )}
 
                     {itens.length === 0 ? (
 
@@ -366,11 +392,22 @@ export function QuadroPlanejamento({
 
                     ) : (
 
-                      itens.map((item, indice) => (
+                      itens.map((item, indice) => {
+                        let deslocamento = 0;
+                        if (previsao && indice > previsao.origem && indice <= previsao.destino) {
+                          deslocamento = -previsao.altura;
+                        } else if (previsao && indice >= previsao.destino && indice < previsao.origem) {
+                          deslocamento = previsao.altura;
+                        }
 
-                        <CartaoDisciplinaPlanejada
+                        return <div
+                          className="semestre-planejado__posicao-disciplina"
+                          data-posicao-disciplina={item.id_item_planejamento}
+                          data-origem-reordenacao={indice === previsao?.origem || undefined}
+                          style={{ '--deslocamento-vertical': `${deslocamento}px` } as CSSProperties}
                           key={item.id_item_planejamento}
-
+                        >
+                        <CartaoDisciplinaPlanejada
                           item={item}
 
                           disciplina={disciplinasPorId.get(item.id_item_matriz)}
@@ -381,8 +418,7 @@ export function QuadroPlanejamento({
                           ocupado={ocupado}
                           arrastando={!ocupado && idArrastado === item.id_item_planejamento}
                           insercao={
-                            alvo?.antesDe === item.id_item_planejamento ? 'antes' :
-                            alvo?.antesDe === null && indice === itens.length - 1 ? 'depois' : undefined
+                            arrasteEntreSemestres && indice === itens.length - 1 ? 'depois' : undefined
                           }
                           podeArrastar={semestres.length > 1 || itens.length > 1}
                           podeSubir={indice > 0}
@@ -410,8 +446,8 @@ export function QuadroPlanejamento({
                           }}
 
                         />
-
-                      ))
+                        </div>;
+                      })
 
                     )}
 

@@ -534,6 +534,34 @@ class EscritasPlanejamentoTest(APITestCase):
             ).exists()
         )
 
+    def test_excluir_semestre_vazio_renumera_e_preserva_ids_e_nomes_personalizados(self):
+        self.origem.nome = 'Semestre 1'
+        self.origem.save(update_fields=['nome'])
+        self.destino.nome = 'Semestre 2'
+        self.destino.save(update_fields=['nome'])
+        terceiro = SemestrePlanejamento.objects.create(
+            id_planejamento=self.plano, nome='Semestre 3', ordem=3,
+        )
+        quarto = SemestrePlanejamento.objects.create(
+            id_planejamento=self.plano, nome='Último ano', ordem=5,
+        )
+        item = ItemPlanejamento.objects.create(
+            id_semestre_planejamento=terceiro, id_item_matriz=self.curriculo[0], ordem=1,
+        )
+
+        resposta = self.client.delete(f'{self.rota}semestres/{self.destino.pk}/')
+        self.assertEqual(resposta.status_code, 204)
+        detalhe = self.client.get(self.rota)
+        self.assertEqual(
+            [(s['id_semestre_planejamento'], s['nome'], s['ordem']) for s in detalhe.data['semestres']],
+            [
+                (self.origem.pk, 'Semestre 1', 1),
+                (terceiro.pk, 'Semestre 2', 2),
+                (quarto.pk, 'Último ano', 3),
+            ],
+        )
+        self.assertEqual(detalhe.data['semestres'][1]['disciplinas'][0]['id_item_planejamento'], item.pk)
+
     # CT-24
     def test_simulacao_respeita_privacidade_do_planejamento(self):
         self.client.force_authenticate(self.outro_aluno)

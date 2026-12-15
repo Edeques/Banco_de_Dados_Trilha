@@ -135,7 +135,7 @@ export function FormularioMatriz({ matriz, modelos, ocupado, bloqueado, somenteC
       });
     }}>
       <fieldset className="coord-campos coord-campos-matriz" disabled={ocupado && !criando}>
-        <legend className="somente-leitor">Dados gerais</legend>
+        <legend className={matriz ? 'somente-leitor' : 'coord-criacao-legenda'}>Dados da matriz</legend>
         <CampoFlutuante id="matriz-titulo" name="titulo" rotulo="Nome"
           {...validacao.atributos('matriz-titulo')} required
           maxLength={255} value={campos.titulo} readOnly={bloqueado}
@@ -164,6 +164,9 @@ export function FormularioMatriz({ matriz, modelos, ocupado, bloqueado, somenteC
             })),
           ]}
         /> : <p>Nenhuma matriz disponível como modelo.</p>}
+        {!origem && modelos.matrizes.length > 0 && <p className="coord-modelo-sem-origem">
+          As disciplinas podem ser cadastradas depois de criar a matriz.
+        </p>}
         {carregandoModelo && <p className="coord-vazio" role="status"><CirculosCarregamento localizado /> Carregando disciplinas…</p>}
         {erroModelo && origem && <>
           <AvisoAcesso mensagem={erroModelo} />
@@ -219,7 +222,7 @@ export function FormularioMatriz({ matriz, modelos, ocupado, bloqueado, somenteC
       </section>}
       <AvisoAcesso id="coord-erro-campo" mensagem={validacao.erro} />
       {!bloqueado && <div className="coord-acoes">
-        <Botao type="submit" disabled={ocupado || modeloImpedido}>
+        <Botao className="coord-acao-primaria" type="submit" disabled={ocupado || modeloImpedido}>
           {matriz ? 'Salvar alterações' : 'Criar matriz'}
         </Botao>
       </div>}

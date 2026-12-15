@@ -31,9 +31,15 @@ function CartaoOferta({ oferta, outraConfirmada, desabilitado, aoEditar, aoAcao,
     data_encerramento: oferta.dia_encerramento,
     disciplinas: oferta.disciplinas,
   }, 'AGENDADA'));
-  return <article className="oferta-cartao">
-    <header><div><small>Oferta · {oferta.semestre_letivo}</small><h3>{oferta.semestre_letivo}</h3></div><span className="oferta-situacao" data-status={oferta.status}>{SITUACOES[oferta.status]}</span></header>
-    <div className="oferta-metricas"><div><small>Início</small><strong>{dataCivil(oferta.dia_publicacao)}</strong></div><div><small>Encerramento</small><strong>{dataCivil(oferta.dia_encerramento)}</strong></div></div>
+  return <article className="oferta-cartao" data-status={oferta.status} data-historico={!editavel || undefined}>
+    <header>
+      <h3>Semestre {oferta.semestre_letivo}</h3>
+      <span className="oferta-situacao" data-status={oferta.status}>{SITUACOES[oferta.status]}</span>
+    </header>
+    <dl className="oferta-metricas">
+      <div><dt>Início</dt><dd>{dataCivil(oferta.dia_publicacao)}</dd></div>
+      <div><dt>Encerramento</dt><dd>{dataCivil(oferta.dia_encerramento)}</dd></div>
+    </dl>
     {editavel && <div className="oferta-acoes">
       {rascunho && <Botao disabled={desabilitado} onClick={() => { if (impedimento) aoAviso(impedimento); else aoAcao('publicacao'); }}>Agendar publicação</Botao>}
       <Botao variante="secundario" disabled={desabilitado} onClick={aoEditar}>Editar</Botao>
@@ -179,9 +185,9 @@ export function TelaOfertas({ aoVoltar }: { aoVoltar: () => void }) {
         definirErro(''); definirConfirmacao({ acao, oferta: o });
       }} />;
   }
-  return <section className="ofertas-tela" aria-labelledby="titulo-ofertas">
+  return <section className="ofertas-tela" aria-labelledby={edicao && catalogo ? 'titulo-formulario-oferta' : !edicao ? 'titulo-ofertas' : undefined}>
     {!edicao && <div><BotaoVoltar rotulo="Voltar às matrizes" desabilitado={ocupado} aoVoltar={aoVoltar}>Voltar</BotaoVoltar></div>}
-    {!edicao && <header className="oferta-cabecalho"><h1 id="titulo-ofertas" className="titulo-pagina" ref={titulo} tabIndex={-1}>Ofertas</h1>
+    {!edicao && <header className="oferta-cabecalho"><h1 id="titulo-ofertas" className="titulo-pagina" ref={titulo} tabIndex={-1}>Ofertas de matrícula</h1>
       <Botao disabled={bloqueado || !ofertas} onClick={() => abrirEdicao()}>+ Criar oferta</Botao></header>}
     {notificacao && <NotificacaoTemporaria key={notificacao.id} mensagem={notificacao.texto} tipo={notificacao.tipo} />}
     {recuperar && <div className="oferta-erro" role="alert"><p>{erro}</p><Botao variante="secundario" disabled={ocupado || consultando} onClick={voltarLista}>Consultar ofertas novamente{edicao ? ' e voltar à lista' : ''}</Botao></div>}
@@ -194,9 +200,10 @@ export function TelaOfertas({ aoVoltar }: { aoVoltar: () => void }) {
         return 'Oferta atualizada.';
       })}
       aoVoltar={voltarLista} /> : ofertas && <>
-      <section className="oferta-grupo"><div className="oferta-grade">{atuais.map(cartao)}</div>
+      <section className="oferta-grupo" aria-labelledby="titulo-ofertas-atuais"><h2 id="titulo-ofertas-atuais">Ofertas atuais</h2>
+        {!!atuais.length && <div className="oferta-grade">{atuais.map(cartao)}</div>}
         {!atuais.length && <p className="oferta-vazio">Nenhuma oferta agendada, publicada ou em rascunho.</p>}</section>
-      <details className="oferta-historico"><summary><strong>Histórico de ofertas</strong><span>{historico.length}</span></summary>
+      <details className="oferta-historico"><summary><strong>Histórico de ofertas</strong><span className="oferta-historico__total">{historico.length}</span></summary>
         {!historico.length && <p className="oferta-vazio">Nenhuma oferta encerrada ou cancelada.</p>}
         <div className="oferta-grade">{historico.slice(0, limiteHistorico).map(cartao)}</div>
         {limiteHistorico < historico.length && <Botao variante="secundario" onClick={() => definirLimiteHistorico(n => n + 10)}>Mostrar mais ofertas</Botao>}

@@ -55,20 +55,31 @@ export function PainelDetalhesDisciplina({ disciplina, disciplinasPorId, estado,
           <p className="fluxo-aviso" role="note">A situação registrada foi preservada. Há requisitos curriculares pendentes.</p>
         )}
         <FeedbackProgresso mensagem={estado.erroConsulta || estado.erroEscrita}
-          recuperar={!bloqueado && (!!estado.erroConsulta || estado.requerConsulta)} consultando={estado.consultando} atualizando={estado.atualizando} />
+          recuperar={!bloqueado && (!!estado.erroConsulta || estado.requerConsulta)} consultando={estado.consultando} />
 
-        {mostrarRequisitos && <div className="fluxo-detalhes__requisitos" aria-label="Requisitos ainda não cumpridos">
+        {mostrarRequisitos && <section className="fluxo-detalhes__requisitos" aria-label="Requisitos ainda não cumpridos">
           {pendencias.length > 0 && <div className="fluxo-detalhes__requisito">
-            <strong>Pré-requisitos</strong>
-            <ul>
-              {pendencias.map(id => <li key={id}>{disciplinasPorId.get(id)?.nome ?? `Item curricular #${id} indisponível`}</li>)}
-            </ul>
+            <span className="fluxo-detalhes__indicador" aria-hidden="true">!</span>
+            <div className="fluxo-detalhes__condicao">
+              <h4>Pré-requisitos pendentes</h4>
+              <p>Conclua as disciplinas abaixo para liberar esta disciplina.</p>
+              <ul>
+                {pendencias.map(id => <li key={id}>{disciplinasPorId.get(id)?.nome ?? `Item curricular #${id} indisponível`}</li>)}
+              </ul>
+            </div>
           </div>}
-          {faltamCreditos && <div className="fluxo-detalhes__creditos">
-            <p>Créditos mínimos <strong>{disciplina.creditos_para_requisitos} / {disciplina.min_creditos}</strong></p>
-            <progress aria-label="Cumprimento dos créditos mínimos" value={Math.min(disciplina.creditos_para_requisitos, disciplina.min_creditos)} max={disciplina.min_creditos} />
+          {faltamCreditos && <div className="fluxo-detalhes__requisito">
+            <span className="fluxo-detalhes__indicador" aria-hidden="true">!</span>
+            <div className="fluxo-detalhes__condicao">
+              <h4>Créditos mínimos</h4>
+              <p>Faltam {disciplina.min_creditos - disciplina.creditos_para_requisitos} créditos concluídos.</p>
+              <div className="fluxo-detalhes__creditos">
+                <progress aria-label="Cumprimento dos créditos mínimos" value={Math.min(disciplina.creditos_para_requisitos, disciplina.min_creditos)} max={disciplina.min_creditos} />
+                <strong>{disciplina.creditos_para_requisitos} de {disciplina.min_creditos}</strong>
+              </div>
+            </div>
           </div>}
-        </div>}
+        </section>}
 
         <section className="fluxo-detalhes__sobre">
           <h4>Sobre a disciplina</h4>

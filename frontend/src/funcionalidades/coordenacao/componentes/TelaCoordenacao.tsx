@@ -275,6 +275,7 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
             definirConsulta(null);
             definirErroLeitura('');
             definirErroEscrita('');
+            definirNotificacao(undefined);
             definirTela({ tipo: 'ofertas' });
           }}>
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor"
@@ -284,7 +285,7 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
             </svg>
             Ofertas de matrícula
           </Botao>
-          <Botao className="coord-criar" disabled={desabilitado || !tela.matrizes || !!erroLeitura} onClick={() => {
+          <Botao className="coord-acao-primaria" disabled={desabilitado || !tela.matrizes || !!erroLeitura} onClick={() => {
             if (!tela.matrizes) return;
             definirConsulta(null);
             definirErroEscrita('');
@@ -306,7 +307,7 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
         aoPedirVigencia={pedirVigencia}
         aoPedirExclusao={pedirExclusaoMatriz} />}
 
-      {tela.tipo === 'criacao' && <section className="painel-trilha coord-dados-matriz" aria-label="Dados da nova matriz">
+      {tela.tipo === 'criacao' && <section className="painel-trilha coord-dados-matriz coord-criacao-matriz" aria-label="Dados da nova matriz">
         <div className="painel-trilha__conteudo">
           <FormularioMatriz ref={formularioMatriz} ocupado={ocupado} bloqueado={recuperar}
             modelos={{ idCurso, matrizes: tela.matrizes }}
@@ -318,7 +319,12 @@ export function TelaCoordenacao({ idCurso }: { idCurso: number }) {
         <section className="painel-trilha coord-dados-matriz">
           <header className="painel-trilha__cabecalho"><h2>Dados da matriz</h2></header>
           <div className="painel-trilha__conteudo coord-corpo">
-            {matriz.acoes.editar && <p>{matriz.acoes.editar}</p>}
+            {matriz.acoes.editar && (matriz.status === 'VIGENTE'
+              ? <p className="aviso-acesso aviso-acesso--advertencia" role="status">
+                <span className="aviso-acesso__icone" aria-hidden="true">!</span>
+                <span><strong>Edição bloqueada.</strong> {matriz.acoes.editar}</span>
+              </p>
+              : <p>{matriz.acoes.editar}</p>)}
             <FormularioMatriz key={`${matriz.id_matriz}:${versaoFormularioMatriz}`} ref={formularioMatriz}
               matriz={matriz} ocupado={ocupado} bloqueado={bloquearEscrita} somenteConsulta={!!matriz.acoes.editar}
               aoSalvar={dados => void executar(() => salvarMatriz(idCurso, dados, matriz.id_matriz), confirmada => {

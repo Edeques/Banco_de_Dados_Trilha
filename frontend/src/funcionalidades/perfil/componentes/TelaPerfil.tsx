@@ -161,7 +161,7 @@ export function TelaPerfil({
 
       </article>
 
-      {(progresso.escrevendo || (progresso.consultando && (!progresso.visao || progresso.requerConsulta))) && <CarregamentoSobreposto mensagem={progresso.escrevendo ? 'Salvando progresso…' : 'Carregando progresso…'} />}
+      {(progresso.escrevendo || progresso.consultando) && <CarregamentoSobreposto mensagem={progresso.escrevendo ? 'Salvando progresso…' : progresso.visao ? 'Atualizando progresso…' : 'Carregando progresso…'} />}
     </section>
   );
 }

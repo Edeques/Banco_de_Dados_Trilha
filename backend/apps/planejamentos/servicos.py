@@ -296,6 +296,21 @@ def excluir_semestre(
 
     semestre.delete()
 
+    # Atualizar em ordem crescente mantém cada posição de destino livre.
+    restantes = SemestrePlanejamento.objects.filter(
+        id_planejamento=planejamento,
+    ).order_by('ordem')
+    for nova_ordem, restante in enumerate(restantes, start=1):
+        if restante.ordem == nova_ordem:
+            continue
+
+        campos = ['ordem']
+        if restante.nome == f'Semestre {restante.ordem}':
+            restante.nome = f'Semestre {nova_ordem}'
+            campos.append('nome')
+        restante.ordem = nova_ordem
+        restante.save(update_fields=campos)
+
     _atualizar_data_planejamento(planejamento)
 
 

@@ -1,12 +1,11 @@
 import { CarregamentoSobreposto } from '../../../componentes/CarregamentoSobreposto';
-import { CirculosCarregamento } from '../../../componentes/CirculosCarregamento';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Botao } from '../../../componentes/Botao';
 import type { DisciplinaFluxo } from '../../progresso/modelo/tipos';
 import { limparErroEscrita, selecionarOptativa } from '../../progresso/servicos/repositorioProgresso';
 import { useProgresso } from '../../progresso/servicos/useProgresso';
 import { FeedbackProgresso } from '../../progresso/componentes/FeedbackProgresso';
-import { desenharLigacao, indexarDependencias, obterCaminho, type ModoDependencias } from '../servicos/dependencias';
+import { desenharLigacoes, indexarDependencias, obterCaminho, type ModoDependencias } from '../servicos/dependencias';
 import { CartaoDisciplina, estadoVisual } from './CartaoDisciplina';
 import { EscolhaOptativas } from './EscolhaOptativas';
 import { PainelDetalhesDisciplina } from './PainelDetalhesDisciplina';
@@ -14,7 +13,7 @@ import { PainelDetalhesDisciplina } from './PainelDetalhesDisciplina';
 const MODOS: [ModoDependencias, string][] = [
   ['completo', 'Caminho completo'], ['anteriores', 'Pré-requisitos'], ['posteriores', 'Disciplinas posteriores'],
 ];
-type Linha = ReturnType<typeof desenharLigacao> & { chave: string };
+type Linha = ReturnType<typeof desenharLigacoes>[number];
 
 export function TelaFluxograma() {
   const estado = useProgresso();
@@ -73,8 +72,8 @@ export function TelaFluxograma() {
       const area = elemento.getBoundingClientRect();
       const escala = zoom / 100;
       const limites = new Map<number, { esquerda: number; direita: number; topo: number; altura: number }>();
-      let topo = Infinity;
       for (const cartao of elemento.querySelectorAll<HTMLElement>('[data-disciplina-id]')) {
+        if (cartao.dataset.atenuada === 'true') continue;
         const retangulo = cartao.getBoundingClientRect();
         const caixa = {
           esquerda: (retangulo.left - area.left) / escala,
@@ -83,14 +82,9 @@ export function TelaFluxograma() {
           altura: retangulo.height / escala,
         };
         limites.set(Number(cartao.dataset.disciplinaId), caixa);
-        topo = Math.min(topo, caixa.topo);
       }
       const corredor = Number.parseFloat(getComputedStyle(elemento).getPropertyValue('--fluxo-corredor'));
-      definirLinhas(relacoes?.flatMap(({ origem, destino }, indice) => {
-        const a = limites.get(origem);
-        const b = limites.get(destino);
-        return a && b ? [{ chave: `${origem}-${destino}`, ...desenharLigacao(a, b, topo, indice, corredor) }] : [];
-      }) ?? []);
+      definirLinhas(desenharLigacoes(relacoes ?? [], limites, corredor));
     }
 
     const quadro = requestAnimationFrame(medir);
@@ -127,22 +121,14 @@ export function TelaFluxograma() {
   }, [temVisao]);
 
   useEffect(() => {
-    function clicarFora(evento: PointerEvent) {
-      if (detalhes || !(evento.target instanceof Element) ||
-          evento.target.closest('[data-disciplina-id], .fluxo-modos, .fluxo-acoes')) return;
-      definirFoco(null);
-      definirModo('completo');
-    }
     function usarEscape(evento: KeyboardEvent) {
       if (evento.key !== 'Escape' || detalhes) return;
       if (telaCheia && !document.fullscreenElement) definirTelaCheia(false);
       definirFoco(null);
       definirModo('completo');
     }
-    document.addEventListener('pointerdown', clicarFora);
     document.addEventListener('keydown', usarEscape);
     return () => {
-      document.removeEventListener('pointerdown', clicarFora);
       document.removeEventListener('keydown', usarEscape);
     };
   }, [detalhes, telaCheia]);
@@ -196,7 +182,6 @@ export function TelaFluxograma() {
     <section className="fluxograma-aluno" data-escrevendo={estado.escrevendo || undefined} aria-labelledby="titulo-fluxograma">
       <header className="fluxograma-aluno__titulo">
         <h1 className="titulo-pagina" id="titulo-fluxograma">Fluxograma curricular</h1>
-        {estado.atualizando && !detalhes && <small role="status"><CirculosCarregamento localizado /> Atualizando progresso…</small>}
       </header>
       {!visao ? (
         estado.erroConsulta ? <FeedbackProgresso mensagem={estado.erroConsulta} recuperar consultando={estado.consultando} />
@@ -205,8 +190,9 @@ export function TelaFluxograma() {
         <>
           <section ref={painel} className="fluxo-painel" data-tela-cheia={telaCheia} aria-label="Fluxograma por semestre">
             {visao.bloqueado_por_oferta && (
-              <div className="fluxo-aviso" role="note">
-                Há uma oferta publicada neste curso. A alteração manual de situação está bloqueada.
+              <div className="fluxo-aviso fluxo-aviso--oferta" role="note">
+                <span className="fluxo-aviso__icone" aria-hidden="true">i</span>
+                <div><strong>Oferta de matrícula publicada</strong><p>A alteração de situação fica indisponível durante a oferta.</p></div>
               </div>
             )}
             {!detalhes && !acaoOptativa && <FeedbackProgresso mensagem={estado.erroConsulta || estado.erroEscrita}
@@ -217,6 +203,7 @@ export function TelaFluxograma() {
                 <li data-estado="cursando"><i aria-hidden="true" />Cursando</li>
                 <li data-estado="liberada"><i aria-hidden="true" />Liberada para cursar</li>
                 <li data-estado="bloqueada"><i aria-hidden="true" />Bloqueada por requisitos</li>
+                <li data-estado="ofertada"><i aria-hidden="true" />Ofertada e liberada</li>
               </ul>
               <div className="fluxo-acoes">
                 <label className="fluxo-zoom">
@@ -240,7 +227,9 @@ export function TelaFluxograma() {
                 <div>
                   <strong>{disciplinaFoco?.nome ?? 'Explore as dependências'}</strong>
                   {disciplinaFoco ? (
-                    <span className="fluxo-foco__instrucao">Clique novamente na disciplina para indicar situação</span>
+                    <span className="fluxo-foco__instrucao">{visao.bloqueado_por_oferta
+                      ? 'Clique novamente na disciplina para ver os detalhes'
+                      : 'Clique novamente na disciplina para indicar situação'}</span>
                   ) : <span>Selecione uma disciplina para destacar o caminho.</span>}
                 </div>
               </div>
@@ -255,7 +244,12 @@ export function TelaFluxograma() {
 
             <div className="fluxo-rolagem" role="region" tabIndex={0} aria-label="Disciplinas por semestre. Role para ver todas as colunas.">
               {semestres.length === 0 ? <p className="fluxo-vazio">Nenhuma disciplina disponível nesta matriz.</p> : (
-                <div className="fluxo-panorama" ref={panorama} style={{ zoom: `${zoom}%` }}>
+                <div className="fluxo-panorama" ref={panorama} style={{ zoom: `${zoom}%` }}
+                  onClick={evento => {
+                    if (detalhes || !(evento.target instanceof Element) || evento.target.closest('[data-disciplina-id]')) return;
+                    definirFoco(null);
+                    definirModo('completo');
+                  }}>
                   <svg className="fluxo-ligacoes" aria-hidden="true" width="100%" height="100%">
                     <defs><marker id={idSeta} viewBox="0 0 10 10" refX="8.3" refY="5" markerUnits="userSpaceOnUse"
                       markerWidth="9" markerHeight="9" orient="auto">
@@ -302,7 +296,11 @@ export function TelaFluxograma() {
             }} />
         </>
       )}
-      {(estado.escrevendo || (estado.consultando && (!visao || estado.requerConsulta))) && <CarregamentoSobreposto mensagem={estado.escrevendo ? 'Salvando progresso…' : 'Carregando progresso…'} />}
+      {(estado.escrevendo || estado.consultando) && (
+        <CarregamentoSobreposto mensagem={estado.escrevendo
+          ? (acaoOptativa ? 'Salvando seleção de optativa…' : 'Salvando situação da disciplina…')
+          : (estado.atualizando ? 'Atualizando progresso…' : 'Carregando progresso…')} />
+      )}
     </section>
   );
 }

@@ -177,11 +177,12 @@ export function FormularioOferta({ catalogo, oferta, ocupado, bloqueado, erro, a
   return <>
     {aviso && <NotificacaoTemporaria key={aviso.id} mensagem={aviso.mensagem} tipo="advertencia" />}
     <form className="oferta-formulario" noValidate onSubmit={salvar}>
-      <div className="oferta-formulario__voltar">
+      <header className="oferta-formulario__voltar">
         <BotaoVoltar rotulo="Voltar às ofertas" desabilitado={ocupado} aoVoltar={sair}>Voltar</BotaoVoltar>
-      </div>
+        <h1 className="titulo-pagina" id="titulo-formulario-oferta">{oferta ? `Editar oferta ${oferta.semestre_letivo}` : 'Nova oferta'}</h1>
+      </header>
       <section className="oferta-painel oferta-painel--geral">
-        <h2>{oferta ? `Editar oferta ${oferta.semestre_letivo}` : 'Nova oferta'}</h2>
+        <h2>Período de matrícula</h2>
         <div className="oferta-campos">
           <CampoFlutuante id="oferta-semestre" rotulo="Semestre letivo" value={dados.semestre_letivo} required pattern="[0-9]{4}\.[12]" maxLength={6}
             disabled={desabilitado || publicada} aria-invalid={!/^\d{4}\.[12]$/.test(dados.semestre_letivo) && !!dados.semestre_letivo}
@@ -199,7 +200,6 @@ export function FormularioOferta({ catalogo, oferta, ocupado, bloqueado, erro, a
         <section className="oferta-painel oferta-painel--catalogo">
           <h2>Disciplinas de matrizes vigentes</h2>
           <CampoFlutuante id="oferta-busca" rotulo="Buscar por código ou nome" value={busca} disabled={desabilitado} onChange={e => definirBusca(e.target.value)} />
-          <p className="oferta-ajuda">Somente disciplinas vinculadas a matrizes vigentes do curso podem ser ofertadas.</p>
           <div className="oferta-catalogo" aria-label="Disciplinas vinculadas às matrizes vigentes">
             {visiveis.map(d => <label className="oferta-escolha" key={d.id_disciplina} data-selecionada={selecionadas.has(d.id_disciplina)}>
               <input type="checkbox" checked={selecionadas.has(d.id_disciplina)} disabled={desabilitado} onChange={() => alternar(d.id_disciplina)} />
@@ -221,8 +221,8 @@ export function FormularioOferta({ catalogo, oferta, ocupado, bloqueado, erro, a
         </section>
 
         <section className="oferta-painel oferta-painel--itens">
-          <h2>Disciplinas e horários <small>({dados.disciplinas.length})</small></h2>
-          {!dados.disciplinas.length && <p className="oferta-ajuda">Selecione disciplinas para configurar os encontros da oferta.</p>}
+          <h2>Disciplinas e horários <small className="oferta-itens-total">{dados.disciplinas.length}</small></h2>
+          {!dados.disciplinas.length && <p className="oferta-vazio">Selecione uma disciplina no catálogo para configurar os horários.</p>}
           <div className="oferta-itens-editor">
             {dados.disciplinas.map(item => {
               const disciplina = porId.get(item.id_disciplina);
@@ -261,10 +261,6 @@ export function FormularioOferta({ catalogo, oferta, ocupado, bloqueado, erro, a
                   {editorAberto ? 'Fechar opções de horário' : '+ Adicionar horário'}
                 </Botao>
                 {editorAberto && <section id={agendaId} className="oferta-agenda-editor" aria-label={`Adicionar horário para ${disciplina?.nome ?? 'disciplina'}`}>
-                  <header className="oferta-agenda-editor__cabecalho">
-                    <strong>Adicionar horário</strong>
-                    <span>{item.encontros.length} encontro(s) salvo(s)</span>
-                  </header>
                   <div className="oferta-selecao-agenda">
                     <span className="oferta-selecao-agenda__rotulo">Turno</span>
                     <div className="oferta-opcoes-turno" role="group" aria-label="Turno do encontro">
@@ -283,7 +279,7 @@ export function FormularioOferta({ catalogo, oferta, ocupado, bloqueado, erro, a
                       {DIAS.map((dia, indice) => {
                         const selecionado = configuracao.dias.includes(indice + 1);
                         return <button key={dia} type="button" className="oferta-opcao-agenda"
-                          aria-pressed={selecionado} data-selecionado={selecionado || undefined} disabled={desabilitado}
+                          aria-label={dia} aria-pressed={selecionado} data-selecionado={selecionado || undefined} disabled={desabilitado}
                           onClick={() => alterarAgenda(item.id_disciplina, atual => ({
                             ...atual,
                             dias: selecionado ? atual.dias.filter(d => d !== indice + 1) : [...new Set([...atual.dias, indice + 1])],
@@ -308,7 +304,6 @@ export function FormularioOferta({ catalogo, oferta, ocupado, bloqueado, erro, a
                     </div>
                   </div>
                   <div className="oferta-agenda-editor__acoes">
-                    <Botao variante="texto" disabled={desabilitado} onClick={() => alternarEditorAgenda(item.id_disciplina)}>Fechar</Botao>
                     <Botao variante="primario" disabled={desabilitado || !configuracao.dias.length || !configuracao.periodos.length}
                       onClick={() => adicionarHorarios(item.id_disciplina)}>Adicionar horário</Botao>
                   </div>

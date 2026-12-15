@@ -100,11 +100,25 @@ test('ciclos e referências ausentes não repetem arestas nem travam a seleção
   assert.equal(resultado.relacoes.length, 3);
 });
 
-test('setas de longa distância e de mesma coluna contornam os cartões', () => {
+test('setas longas passam direto entre cartões e contornam cartões em foco', () => {
   const caixa = (esquerda, topo) => ({ esquerda, direita: esquerda + 180, topo, altura: 100 });
-  assert.match(grafo.desenharLigacao(caixa(20, 100), caixa(500, 180), 100, 0, 64).caminho, /V 95 H/);
-  assert.match(grafo.desenharLigacao(caixa(20, 100), caixa(20, 240), 100, 0, 64).caminho, /^M 202 150 H 214 .*V 290 H 202$/);
-  assert.match(grafo.desenharLigacao(caixa(20, 100), caixa(264, 180), 100, 0, 64).caminho, / C /);
+  const relacao = [{ origem: 1, destino: 3 }];
+  const limites = new Map([[1, caixa(20, 100)], [3, caixa(508, 100)]]);
+  const coordenadasY = ({ caminho }) => [...caminho.matchAll(/[ML] [\d.]+ ([\d.]+)/g)].map(([, y]) => Number(y));
+  const [direta] = grafo.desenharLigacoes(relacao, limites, 64);
+  assert.ok(coordenadasY(direta).every(y => y === 150));
+  limites.set(2, caixa(264, 100));
+  const [contorno] = grafo.desenharLigacoes(relacao, limites, 64);
+  assert.ok(coordenadasY(contorno).some(y => y < 100 || y > 200));
+});
+
+test('setas com origem compartilhada têm pontos de saída distintos', () => {
+  const caixa = (esquerda, topo) => ({ esquerda, direita: esquerda + 180, topo, altura: 100 });
+  const limites = new Map([[1, caixa(20, 100)], [2, caixa(264, 100)], [3, caixa(264, 240)], [4, caixa(20, 240)]]);
+  const linhas = grafo.desenharLigacoes([2, 3, 4].map(destino => ({ origem: 1, destino })), limites, 64);
+  assert.equal(linhas.length, 3);
+  assert.equal(new Set(linhas.map(({ y1 }) => y1)).size, 3);
+  assert.match(linhas.find(linha => linha.chave === '1-4').caminho, /L 207 290$/);
 });
 
 test('consulta compartilhada aplica o snapshot de escrita sem GET adicional e impede escrita duplicada', async contexto => {
