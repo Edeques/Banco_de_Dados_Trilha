@@ -13,7 +13,6 @@ from apps.ofertas.models import ItemOferta
 from apps.ofertas.servicos import bloquear_curso, consultar_ofertas, sincronizar_ofertas
 from apps.planejamentos.models import ItemPlanejamento, Planejamento
 from apps.progresso.models import Progresso
-from apps.usuarios.models import Aluno
 
 from .models import Matriz, MatrizDisciplina, PreRequisito
 from .serializers import MatrizDisciplinaSerializer, MatrizSerializer, normalizar_codigo
@@ -40,7 +39,7 @@ def _matrizes(id_curso):
 
 def _matrizes_com_vinculos(id_curso):
     return _matrizes(id_curso).annotate(
-        alunos_vinculados=Exists(Aluno.objects.filter(id_matriz_ativa_id=OuterRef('pk'))),
+        qtd_alunos=Count('aluno'),
         planejamentos_vinculados=Exists(Planejamento.objects.filter(id_matriz_id=OuterRef('pk'))),
     )
 
@@ -170,7 +169,7 @@ def _motivo_vigencia(matriz, curriculo, publicada):
 
 def _vinculos(matriz, curriculo, disciplinas_ofertadas):
     return {
-        'alunos': matriz.alunos_vinculados,
+        'alunos': matriz.qtd_alunos > 0,
         'planejamentos': matriz.planejamentos_vinculados or any(
             item.planejamento_vinculado for item in curriculo.itens
         ),
@@ -195,13 +194,13 @@ def _motivo_remocao_item(matriz, item, tem_dependentes, historico, totais):
     return None
 
 
-def _dados_matriz(matriz, curriculo, publicada, ofertadas, alunos):
+def _dados_matriz(matriz, curriculo, publicada, ofertadas):
     vinculos = _vinculos(matriz, curriculo, ofertadas)
     motivo_edicao = _motivo_edicao(matriz, publicada)
     return {
         **MatrizSerializer(matriz).data,
         'qtd_disciplinas': len(curriculo.itens),
-        'qtd_alunos': alunos,
+        'qtd_alunos': matriz.qtd_alunos,
         'vinculos': vinculos,
         'acoes': {
             'editar': motivo_edicao,
@@ -228,13 +227,9 @@ def _dados_gestao(id_curso, matrizes, *, detalhe=False):
     curriculos = _curriculos([matriz.pk for matriz in matrizes], detalhe=detalhe)
     publicadas, ofertas = consultar_ofertas(id_curso)
     publicada = publicadas.exists()
-    ofertadas = set(ofertas.values_list('id_disciplina_id', flat=True))
-    alunos = dict(
-        Aluno.objects.filter(id_matriz_ativa_id__in=curriculos)
-        .values('id_matriz_ativa_id').annotate(total=Count('pk')).values_list('id_matriz_ativa_id', 'total')
-    )
+    ofertadas = set(ofertas.values_list('id_disciplina_id', flat=True).distinct())
     return [
-        _dados_matriz(matriz, curriculos[matriz.pk], publicada, ofertadas, alunos.get(matriz.pk, 0))
+        _dados_matriz(matriz, curriculos[matriz.pk], publicada, ofertadas)
         for matriz in matrizes
     ], curriculos, ofertadas, ofertas
 

@@ -1,3 +1,5 @@
+import '../../../styles/coordenacao.css';
+import '../../../styles/ofertas.css';
 import { useEffect, useRef, useState } from 'react';
 import { Botao } from '../../../componentes/Botao';
 import { BotaoVoltar } from '../../../componentes/BotaoVoltar';

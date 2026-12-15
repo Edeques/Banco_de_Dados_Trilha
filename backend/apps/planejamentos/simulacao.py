@@ -10,7 +10,6 @@ from apps.matrizes.models import (
 from apps.progresso.regras_academicas import (
     avaliar_requisitos,
     resumir_progresso,
-    total_creditos_concluidos,
 )
 
 
@@ -37,7 +36,7 @@ def simular_planejamento(
     # A simulação começa sem conclusões externas ao planejamento.
     concluidas = set()
 
-    resumo_inicial = resumir_progresso(
+    resumo_atual = resumir_progresso(
         itens,
         concluidas,
         set(),
@@ -47,7 +46,7 @@ def simular_planejamento(
     # Zero significa que o currículo já está concluído.
     # None significa que ainda não há previsão de conclusão.
     semestre_conclusao = (
-        0 if resumo_inicial['curriculo_concluido'] else None
+        0 if resumo_atual['curriculo_concluido'] else None
     )
 
     resultados_semestres = []
@@ -59,10 +58,7 @@ def simular_planejamento(
     ):
         concluidas_inicio = set(concluidas)
 
-        creditos_inicio = total_creditos_concluidos(
-            itens,
-            concluidas_inicio,
-        )
+        creditos_inicio = resumo_atual['creditos_concluidos']
 
         novas_conclusoes = set()
         resultados_disciplinas = []
@@ -126,7 +122,7 @@ def simular_planejamento(
         # depois da avaliação de todas as disciplinas.
         concluidas.update(novas_conclusoes)
 
-        resumo_semestre = resumir_progresso(
+        resumo_atual = resumir_progresso(
             itens,
             concluidas,
             set(),
@@ -135,7 +131,7 @@ def simular_planejamento(
 
         if (
             semestre_conclusao is None
-            and resumo_semestre['curriculo_concluido']
+            and resumo_atual['curriculo_concluido']
         ):
             semestre_conclusao = semestre['ordem']
 
@@ -146,14 +142,14 @@ def simular_planejamento(
             'ordem': semestre['ordem'],
             'creditos_disponiveis_no_inicio': creditos_inicio,
             'creditos_projetados_ao_final': (
-                resumo_semestre['creditos_concluidos']
+                resumo_atual['creditos_concluidos']
             ),
             'novos_creditos_projetados': (
-                resumo_semestre['creditos_concluidos']
+                resumo_atual['creditos_concluidos']
                 - creditos_inicio
             ),
             'curriculo_concluido': (
-                resumo_semestre['curriculo_concluido']
+                resumo_atual['curriculo_concluido']
             ),
             'possui_pendencias': any(
                 not disciplina['requisitos_atendidos']
@@ -161,13 +157,6 @@ def simular_planejamento(
             ),
             'disciplinas': resultados_disciplinas,
         })
-
-    resumo_final = resumir_progresso(
-        itens,
-        concluidas,
-        set(),
-        meta_optativas,
-    )
 
     obrigatorias_pendentes = [
         item.pk
@@ -178,19 +167,19 @@ def simular_planejamento(
 
     optativas_faltantes = max(
         0,
-        meta_optativas - resumo_final['optativas_concluidas'],
+        meta_optativas - resumo_atual['optativas_concluidas'],
     )
 
     return {
-        'creditos_projetados': resumo_final['creditos_concluidos'],
-        'novos_creditos_projetados': resumo_final['creditos_concluidos'],
-        'horas_projetadas': resumo_final['horas_cumpridas'],
-        'percentual_projetado': resumo_final['percentual'],
+        'creditos_projetados': resumo_atual['creditos_concluidos'],
+        'novos_creditos_projetados': resumo_atual['creditos_concluidos'],
+        'horas_projetadas': resumo_atual['horas_cumpridas'],
+        'percentual_projetado': resumo_atual['percentual'],
         'possui_pendencias': quantidade_pendencias > 0,
         'quantidade_disciplinas_com_pendencias': (
             quantidade_pendencias
         ),
-        'curriculo_concluido': resumo_final['curriculo_concluido'],
+        'curriculo_concluido': resumo_atual['curriculo_concluido'],
         'semestre_conclusao': semestre_conclusao,
         'obrigatorias_pendentes': obrigatorias_pendentes,
         'optativas_faltantes': optativas_faltantes,

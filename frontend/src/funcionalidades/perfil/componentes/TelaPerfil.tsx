@@ -1,3 +1,5 @@
+import '../../../styles/perfil.css';
+import '../../../styles/fluxograma.css';
 import { CarregamentoSobreposto } from '../../../componentes/CarregamentoSobreposto';
 import { CirculosCarregamento } from '../../../componentes/CirculosCarregamento';
 import {
@@ -48,6 +50,7 @@ export function TelaPerfil({
         className="titulo-pagina"
       >
         Perfil
+        {progresso.pendente && <small role="status"> <CirculosCarregamento localizado /> Salvando progresso…</small>}
       </h1>
 
 
@@ -161,7 +164,7 @@ export function TelaPerfil({
 
       </article>
 
-      {(progresso.escrevendo || (progresso.consultando && (!progresso.visao || progresso.requerConsulta))) && <CarregamentoSobreposto mensagem={progresso.escrevendo ? 'Salvando progresso…' : 'Carregando progresso…'} />}
+      {((progresso.escrevendo && !progresso.pendente) || (progresso.consultando && (!progresso.visao || progresso.requerConsulta))) && <CarregamentoSobreposto mensagem={progresso.escrevendo ? 'Salvando progresso…' : 'Carregando progresso…'} />}
     </section>
   );
 }

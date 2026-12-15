@@ -27,7 +27,6 @@ class EdicaoProgressoView(APIView):
     def patch(self, request, id_item_matriz):
         serializador = self.serializer_class(data=request.data)
         serializador.is_valid(raise_exception=True)
-        sincronizar_ofertas(request.user.id_curso_id)
         return responder_progresso(atualizar_progresso(request.user, id_item_matriz, **serializador.validated_data))
 
 

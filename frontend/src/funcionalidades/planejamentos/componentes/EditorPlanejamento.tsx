@@ -752,10 +752,7 @@ export function EditorPlanejamento({
     <section
       className="editor-planejamento"
       aria-labelledby="titulo-editor-planejamento"
-      aria-busy={
-        estado.situacao === 'carregando' ||
-        ocupado
-      }
+      aria-busy={estado.situacao === 'carregando'}
     >
 
       <div className="editor-planejamento__navegacao">
@@ -824,6 +821,12 @@ export function EditorPlanejamento({
           </Botao>
         </div>
       )}
+
+      <p className="editor-planejamento__operacao" role="status">
+        {ocupado && semestreParaExcluir === null && idSemestreCatalogo === null
+          ? 'Atualizando planejamento...'
+          : ''}
+      </p>
 
       {estado.situacao === 'sucesso' && (
         <AvisosDependenciasPlanejamento

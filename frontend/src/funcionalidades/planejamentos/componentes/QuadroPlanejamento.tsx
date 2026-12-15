@@ -278,6 +278,9 @@ export function QuadroPlanejamento({
 
               const itens = ordenarDisciplinas(semestre.disciplinas);
               const idSemestre = semestre.id_semestre_planejamento;
+              const semestresDestino = itens.length > 0
+                ? semestres.filter(destino => destino.id_semestre_planejamento !== idSemestre)
+                : [];
               const alvo = !ocupado && alvoArraste?.idSemestre === idSemestre ? alvoArraste : null;
 
 
@@ -389,9 +392,7 @@ export function QuadroPlanejamento({
                           podeDescer={indice < itens.length - 1}
                           aoIniciarArraste={evento => iniciarArraste(evento, item)}
                           aoEncerrarArraste={encerrarArraste}
-                          semestresDestino={semestres.filter(destino =>
-                            destino.id_semestre_planejamento !== idSemestre
-                          )}
+                          semestresDestino={semestresDestino}
                           aoMoverParaSemestre={idDestino => {
                             focoPendente.current = item.id_item_planejamento;
                             aoMoverDisciplina(item.id_item_planejamento, idSemestre, idDestino);

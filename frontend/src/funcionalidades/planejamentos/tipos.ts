@@ -75,13 +75,13 @@ export interface DetalhePlanejamentoApi
   simulacao: SimulacaoPlanejamentoApi;
 }
 
-export type RespostaEscritaPlanejamento<T> = T & {
+export type RespostaEscritaPlanejamento<T = object> = T & {
   planejamento_atualizado?: DetalhePlanejamentoApi;
 };
 
 export type ResultadoEscritaEditor =
   | void
-  | RespostaEscritaPlanejamento<ItemPlanejamentoApi | SemestrePlanejamentoApi>;
+  | RespostaEscritaPlanejamento;
 
 
 // Dados enviados para a API

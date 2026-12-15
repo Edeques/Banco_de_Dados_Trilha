@@ -141,6 +141,7 @@ class EscritasPlanejamentoTest(APITestCase):
             f'{self.rota}disciplinas/{ids[0]}/', {'id_semestre_planejamento': self.destino.pk}, format='json'
         )
         self.assertEqual(movido.status_code, 200)
+        self.assertNotIn('planejamento_atualizado', movido.data)
         self.assertEqual(movido.data['id_item_planejamento'], ids[0])
         self.assertEqual(movido.data['id_item_matriz'], self.curriculo[0].pk)
         self.assertEqual(movido.data['ordem'], 1)
@@ -150,6 +151,23 @@ class EscritasPlanejamentoTest(APITestCase):
                               .values_list('pk', 'ordem')), [(ids[2], 1)])
         self.assertEqual(list(MatrizDisciplina.objects.filter(id_matriz=self.matriz).order_by('creditos')
                               .values_list('creditos', 'horas')), [(1, 15), (2, 30), (3, 45)])
+
+    def test_exclusoes_podem_retornar_detalhe_sincronizado(self):
+        inclusao = self.adicionar(self.curriculo[0])
+        self.assertEqual(inclusao.status_code, 201)
+        id_item = inclusao.data['id_item_planejamento']
+
+        removido = self.client.delete(f'{self.rota}disciplinas/{id_item}/{self.parametro}')
+        self.assertEqual(removido.status_code, 200)
+        detalhe = self.conferir_detalhe(removido)
+        self.assertEqual(detalhe['semestres'][0]['disciplinas'], [])
+        self.assertEqual(detalhe['simulacao']['semestres'][0]['disciplinas'], [])
+
+        semestre = self.client.delete(f'{self.rota}semestres/{self.origem.pk}/{self.parametro}')
+        self.assertEqual(semestre.status_code, 200)
+        detalhe = self.conferir_detalhe(semestre)
+        self.assertEqual([s['id_semestre_planejamento'] for s in detalhe['semestres']], [self.destino.pk])
+        self.assertEqual(self.client.delete(f'{self.rota}semestres/{self.destino.pk}/').status_code, 204)
 
     def test_falha_ao_obter_detalhe_reverte_a_escrita(self):
         with patch('apps.planejamentos.views.obter_detalhe_planejamento', side_effect=RuntimeError('falha simulada')):
@@ -343,7 +361,7 @@ class EscritasPlanejamentoTest(APITestCase):
         )
 
         resposta = self.client.patch(
-            f'{self.rota}disciplinas/{id_item}/',
+            f'{self.rota}disciplinas/{id_item}/{self.parametro}',
             {
                 'id_semestre_planejamento': self.destino.pk,
             },
@@ -356,11 +374,7 @@ class EscritasPlanejamentoTest(APITestCase):
             id_item,
         )
 
-        detalhe = self.client.get(self.rota)
-
-        self.assertEqual(detalhe.status_code, 200)
-
-        depois = detalhe.data['simulacao']
+        depois = self.conferir_detalhe(resposta)['simulacao']
 
         self.assertFalse(depois['possui_pendencias'])
         self.assertEqual(
@@ -517,10 +531,11 @@ class EscritasPlanejamentoTest(APITestCase):
         self.assertEqual(inclusao.status_code, 201)
 
         resposta = self.client.delete(
-            f'{self.rota}semestres/{self.origem.pk}/',
+            f'{self.rota}semestres/{self.origem.pk}/{self.parametro}',
         )
 
         self.assertEqual(resposta.status_code, 409)
+        self.assertNotIn('planejamento_atualizado', resposta.data)
 
         self.assertTrue(
             SemestrePlanejamento.objects.filter(

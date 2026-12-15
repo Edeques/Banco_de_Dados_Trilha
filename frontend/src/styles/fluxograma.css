@@ -441,6 +441,7 @@
 .fluxo-detalhes__meta { color: #5d6d62; font-size: .77rem; line-height: 1.5; }
 .fluxo-detalhes__situacao { margin: 0; padding: 0; border: 0; min-width: 0; }
 .fluxo-detalhes__situacao legend, .fluxo-detalhes__sobre h4 { color: #265f39; font-size: .86rem; font-weight: 750; }
+.fluxo-salvando { color: var(--cor-texto-secundario); font-size: .8rem; font-weight: 600; overflow-wrap: anywhere; }
 .fluxo-detalhes__estado { position: relative; margin-top: 10px; }
 .fluxo-detalhes__radios { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .fluxo-detalhes__radios label {

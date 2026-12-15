@@ -318,8 +318,7 @@
 .botao.botao-acesso[data-aguardando-dados]:disabled {
   opacity: 1;
   cursor: progress;
-  box-shadow: 0 10px 22px
-    color-mix(in srgb, var(--cor-primaria) 22%, transparent);
+  box-shadow: var(--sombra-botao-acesso);
 }
 
 .acesso-formulario[data-enviando] .acao-texto-acesso:disabled {
@@ -493,8 +492,9 @@
 .botao.botao-acesso {
   min-height: 48px;
   border-radius: 10px;
-  box-shadow: 0 5px 14px
+  --sombra-botao-acesso: 0 5px 14px
     color-mix(in srgb, var(--cor-primaria) 20%, transparent);
+  box-shadow: var(--sombra-botao-acesso);
 }
 
 .botao-acesso__interior {

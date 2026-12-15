@@ -18,6 +18,8 @@ let matrizAtiva = 10;
 let mudancas = 0;
 let bloqueado = false;
 let ofertaSimulada = null;
+let progressoPendente;
+let ofertasPendentes;
 const historico = { 10: {}, 11: {} };
 const matrizes = [
   { id_matriz: 10, id_curso: 1, titulo: 'Currículo 2026', status: 'ARQUIVADA', ano: 2026, qtd_optativas_necessarias: 1 },
@@ -241,6 +243,7 @@ const servidor = createServer(async (req, res) => {
       return json({ ...resumo, disciplinas }, 201);
     }
     case '/api/v1/ofertas/': {
+      if (ofertasPendentes) await ofertasPendentes.promise;
       if (papel === 'ALUNO') {
         if (ofertaSimulada?.status !== 'PUBLICADA') return json({ resultados: [] });
         const elegiveis = progresso().disciplinas.filter(d => d.situacao === 'A_CURSAR' && d.requisitos_atendidos);
@@ -282,6 +285,10 @@ const servidor = createServer(async (req, res) => {
       if (!gravar) return json({ detail:'Rota inesperada' }, 404);
       const id = Number(gravar[2]);
       if (bloqueado && gravar[1] === 'disciplinas') return json({ situacao:'Oferta publicada' }, 409);
+      if (progressoPendente) {
+        const erro = await progressoPendente.promise;
+        if (erro) return json({ situacao: erro }, 400);
+      }
       historico[matrizAtiva][id] = { ...historico[matrizAtiva][id], ...corpo };
       return json(progresso());
     }
@@ -385,17 +392,18 @@ try {
         };
       })()`);
       assert.deepEqual(medidas.viewport, [width, height]);
-      assert.equal(medidas.painel, Math.min(420, width - 24));
-      assert.ok(medidas.padding <= 30);
-      assert.equal(medidas.simbolo, 40);
-      assert.equal(medidas.marca, 18);
-      assert.equal(medidas.gap, cadastro ? 10 : 12);
-      assert.deepEqual(medidas.campos, Array(cadastro ? 5 : 2).fill(46));
-      assert.deepEqual(medidas.botoes, Array(cadastro ? 1 : 2).fill(44));
+      const celular = width <= 560;
+      assert.equal(medidas.painel, celular ? width - 28 : 420);
+      assert.equal(medidas.padding, celular ? 20 : 34);
+      assert.equal(medidas.simbolo, 46);
+      assert.equal(medidas.marca, celular ? 22 : 26);
+      assert.equal(medidas.gap, cadastro ? (celular ? 14 : 17) : 16);
+      assert.deepEqual(medidas.campos, Array(cadastro ? 5 : 2).fill(50));
+      assert.deepEqual(medidas.botoes, Array(cadastro ? 1 : 2).fill(48));
       assert.ok(medidas.semCorteHorizontal);
       medicoes.push(`${width}x${height}=${medidas.painel}px`);
     }
-    console.log(`${cadastro ? 'Cadastro' : 'Login'}: painel ${medicoes.join(', ')}; campos e seletores 46px, botões 44px, símbolo 40px`);
+    console.log(`${cadastro ? 'Cadastro' : 'Login'}: painel ${medicoes.join(', ')}; campos e seletores 50px, botões 48px, símbolo 46px`);
   }
   async function aparenciaAcesso() {
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
@@ -609,12 +617,10 @@ try {
   assert.deepEqual(requisicoesAluno.slice(requisicoesAntesDasAbas), [{ metodo: 'GET', caminho: '/api/v1/ofertas/' }]);
   const requisicoesAntesPlanejar = requisicoesAluno.length;
   await clique('Planejar', navegacaoAluno);
-  await aguardar(`${g('#titulo-funcionalidade')}.textContent.trim() === 'Planejar'`);
-  const painelPendente = 'main section[aria-labelledby="titulo-funcionalidade"] .painel-trilha';
-  assert.match(await js(`${g(painelPendente)}.textContent`), /Esta funcionalidade está em desenvolvimento\./);
-  assert.equal(await js(`!!${g('.tela-planejamentos')}`), false);
+  await aguardar(`${g('.tela-planejamentos .planejamentos-estado h2')}.textContent.trim() === 'Nenhum planejamento criado'`);
   await aguardar(`${g('nav button[aria-current="page"]')}.textContent.trim() === 'Planejar'`);
-  assert.deepEqual(requisicoesAluno.slice(requisicoesAntesPlanejar), []);
+  assert.deepEqual(requisicoesAluno.slice(requisicoesAntesPlanejar).map(r => r.metodo + ' ' + r.caminho).sort(),
+    ['GET /api/v1/matrizes/', 'GET /api/v1/me/planejamentos/']);
   // A oferta contém itens liberados, um bloqueado e um de outra matriz.
   ofertaSimulada = { id_oferta: 99, id_curso: 1, semestre_letivo: '2027.1', status: 'PUBLICADA',
     data_publicacao: new Date().toISOString(), dia_publicacao: '2027-01-19', data_encerramento: new Date(Date.now() + 86400000).toISOString(), dia_encerramento: '2027-01-20', revisao: 'simulada',
@@ -628,6 +634,14 @@ try {
   assert.match(await js(`${g('.matricula-grade')}.textContent`), /Interação Humano-Computador/);
   assert.doesNotMatch(await js(`${g('.matricula-grade')}.textContent`), /Banco de dados/);
   assert.doesNotMatch(await js(`${g('.matricula-grade')}.textContent`), /Outra matriz/);
+  ofertasPendentes = Promise.withResolvers();
+  await js("window.dispatchEvent(new Event('focus'))");
+  await aguardar(`${g('.matricula-tela [role=status]')}.textContent.includes('Atualizando')`);
+  assert.equal(await js(`!!${g(seletorSobreposto)}`), false);
+  assert.equal(await js("document.querySelectorAll('.matricula-disciplina-cartao').length"), 2);
+  ofertasPendentes.resolve();
+  ofertasPendentes = undefined;
+  await aguardar(`!${g('.matricula-tela .oferta-ajuda[role=status]')}`);
   await cliqueReal('#matricula-turno');
   await clique('Manhã', '.seletor-opcoes__opcao');
   await aguardar(`document.querySelectorAll('.matricula-disciplina-cartao').length === 1 && ${g('.matricula-grade')}.textContent.includes('Algoritmos')`);
@@ -679,7 +693,7 @@ try {
   await aguardar(`${g(detalhesProgresso)}.getAttribute('aria-hidden') === 'false'`);
   await pressionarTecla('Escape', 27);
   await aguardar(`${g(detalhesProgresso)}.getAttribute('aria-hidden') === 'true'`);
-  console.log('Quatro abas, Matrícula ativa sem oferta, Planejar pendente sem consultas e nome informativo');
+  console.log('Quatro abas, Matrícula ativa sem oferta, Planejar com lista vazia e nome informativo');
 
   await selecionarMatriz();
   await clique('Cancelar', 'dialog button');
@@ -748,15 +762,39 @@ try {
   await js(`${g('[data-disciplina-id="101"]')}.click()`);
   await aguardar(g('dialog[open] .fluxo-detalhes'));
   assert.ok(await js(`${g('.fluxo-detalhes__meta')}.textContent.includes('0 h')`));
+  progressoPendente = Promise.withResolvers();
+  await js(`${g('dialog input[type=radio]')}.click()`);
+  await aguardar(`${g('dialog input[type=radio]')}.checked && ${g('dialog .fluxo-salvando')}.textContent.includes('ALG01')`);
+  progressoPendente.resolve('Há dependências.');
+  await aguardar(`${g('dialog [role=alert]')}.textContent.includes('Há dependências.')`);
+  progressoPendente = undefined;
+  assert.equal(await js("Array.from(document.querySelectorAll('dialog input[type=radio]')).findIndex(radio => radio.checked)"), 2);
+  progressoPendente = Promise.withResolvers();
+  const antesDeAlterar = requisicoesAluno.length;
   await js(`${g('dialog input[type=radio]')}.click()`);
   await aguardar(`document.querySelector('dialog input[type=radio]').checked`);
+  assert.ok(await js(`${g('dialog .fluxo-salvando')}.textContent.includes('ALG01')`));
+  assert.ok(await js(`${g('dialog input[type=radio]')}.matches(':disabled')`));
+  assert.equal(await js(`!!${g(seletorSobreposto)}`), false);
   await clique('Fechar detalhes', 'dialog button');
+  await aguardar(`!${g('dialog[open]')} && ${g('.fluxograma-aluno__titulo .fluxo-salvando')}`);
+  assert.equal(await js(`${g('[data-disciplina-id="102"]')}.dataset.estado`), 'bloqueada');
+  progressoPendente.resolve();
+  progressoPendente = undefined;
   await aguardar(`${g('[data-disciplina-id="102"]')}.dataset.estado === 'liberada'`);
+  assert.deepEqual(requisicoesAluno.slice(antesDeAlterar), [{ metodo: 'PATCH', caminho: '/api/v1/me/progresso/disciplinas/101/' }]);
+  assert.equal(await js(`!!${g('.fluxo-salvando')}`), false);
   const optativa = 'input[aria-label="Selecionar optativa Robótica"]';
   assert.equal(await js(`${g('.fluxo-optativas__resumo')}.getAttribute('aria-label')`), '0 optativas escolhidas de 1 necessárias');
   assert.equal(await js(`${g('.fluxo-optativas__barra i')}.style.width`), '0%');
   assert.equal(await js(`getComputedStyle(${g('.fluxo-optativa')}).minHeight`), '150px');
+  progressoPendente = Promise.withResolvers();
   await js(`${g(optativa)}.closest("label").querySelector(".fluxo-cartao__nome").click()`);
+  await aguardar(`${g(optativa)}.checked && ${g(optativa)}.disabled`);
+  assert.equal(await js(`!!${g(seletorSobreposto)}`), false);
+  assert.equal(await js(`${g('.fluxo-optativas__barra i')}.style.width`), '0%');
+  progressoPendente.resolve();
+  progressoPendente = undefined;
   await aguardar(g('[data-disciplina-id="104"]'));
   await aguardar(`${g('.fluxo-optativas__barra i')}.style.width === '100%'`);
   assert.equal(await js(`${g('.fluxo-optativas__resumo')}.getAttribute('aria-label')`), '1 optativas escolhidas de 1 necessárias');
@@ -791,7 +829,8 @@ try {
   await aguardar(g('[data-disciplina-id="111"]'));
   assert.equal(await js(`!!${g('[data-disciplina-id="101"]')}`), false);
   assert.deepEqual(requisicoesAluno.filter(({ metodo, caminho }) =>
-    caminho.startsWith('/api/v1/me/planejamentos/') || (metodo === 'PATCH' && caminho === '/api/v1/me/')), []);
+    caminho.startsWith('/api/v1/me/planejamentos/') || (metodo === 'PATCH' && caminho === '/api/v1/me/')),
+  [{ metodo: 'GET', caminho: '/api/v1/me/planejamentos/' }]);
   console.log('390 px com rolagem interna, confirmação de matriz e atualização do fluxograma');
 
   await clique('Sair da conta');
@@ -867,6 +906,14 @@ try {
 
   await clique('Ofertas de matrícula');
   await aguardar(`${g('#titulo-ofertas')}.textContent === 'Ofertas' && ${g('.oferta-vazio')}`);
+  ofertasPendentes = Promise.withResolvers();
+  await js("window.dispatchEvent(new Event('focus'))");
+  await aguardar(`${g('.ofertas-tela .oferta-ajuda[role=status]')}.textContent.includes('Atualizando')`);
+  assert.equal(await js(`!!${g(seletorSobreposto)}`), false);
+  assert.ok(await js(`${g('.oferta-cabecalho button')}.disabled`));
+  ofertasPendentes.resolve();
+  ofertasPendentes = undefined;
+  await aguardar(`!${g('.oferta-cabecalho button')}.disabled`);
   await voltarMatrizes();
   await aguardar(`! ${g('.coord-criar')}.disabled`);
   await clique('+ Nova matriz');

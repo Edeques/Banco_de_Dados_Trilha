@@ -7,6 +7,7 @@ interface Propriedades {
   disciplinasPorId: Map<number, DisciplinaFluxo>;
   resumo: ResumoProgresso;
   indisponivel: boolean;
+  pendente: { id: number; optativa_selecionada: boolean } | null;
   erro: string;
   recuperar: boolean;
   consultando: boolean;
@@ -14,7 +15,7 @@ interface Propriedades {
 }
 
 export function EscolhaOptativas({
-  optativas, disciplinasPorId, resumo, indisponivel, erro, recuperar, consultando, aoSelecionar,
+  optativas, disciplinasPorId, resumo, indisponivel, pendente, erro, recuperar, consultando, aoSelecionar,
 }: Propriedades) {
   const meta = resumo.optativas_necessarias;
   // A barra desta seção acompanha a escolha das optativas, como no protótipo.
@@ -40,7 +41,8 @@ export function EscolhaOptativas({
       ) : (
         <div className="fluxo-optativas__grade">
           {optativas.map(disciplina => {
-            const selecionada = disciplina.optativa_selecionada;
+            const salvando = pendente?.id === disciplina.id_item_matriz;
+            const selecionada = salvando ? pendente.optativa_selecionada : disciplina.optativa_selecionada;
             const emProgresso = disciplina.situacao !== 'A_CURSAR';
             return (
               <article className="fluxo-optativa" data-selecionada={selecionada} data-ofertada={disciplina.ofertada || undefined} key={disciplina.id_item_matriz}>
@@ -64,7 +66,7 @@ export function EscolhaOptativas({
                       <input type="checkbox" checked={selecionada} disabled={indisponivel || emProgresso}
                         aria-label={`Selecionar optativa ${disciplina.nome}`}
                         onChange={evento => aoSelecionar(disciplina.id_item_matriz, evento.target.checked)} />
-                      {selecionada ? 'Selecionada' : 'Selecionar'}
+                      {salvando ? <span role="status">Salvando…</span> : selecionada ? 'Selecionada' : 'Selecionar'}
                     </span>
                   </span>
                   {emProgresso && <small>Marque A cursar para remover a seleção.</small>}

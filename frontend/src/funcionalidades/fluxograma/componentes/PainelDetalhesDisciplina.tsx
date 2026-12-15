@@ -17,11 +17,14 @@ interface Propriedades {
 
 export function PainelDetalhesDisciplina({ disciplina, disciplinasPorId, estado, aoFechar }: Propriedades) {
   const bloqueado = estado.visao?.bloqueado_por_oferta;
+  const pendente = estado.pendente;
+  const situacaoExibida = pendente?.id === disciplina.id_item_matriz && 'situacao' in pendente
+    ? pendente.situacao : disciplina.situacao;
   const faltamCreditos = disciplina.creditos_para_requisitos < disciplina.min_creditos;
   const pendencias = disciplina.pre_requisitos_pendentes;
   const mostrarRequisitos = !bloqueado && (pendencias.length > 0 || faltamCreditos);
   return (
-    <DialogoTrilha titulo="Informações da disciplina" aoFechar={aoFechar} ocupado={estado.escrevendo}>
+    <DialogoTrilha titulo="Informações da disciplina" aoFechar={aoFechar}>
       <div className="fluxo-detalhes">
         <div className="fluxo-detalhes__identidade">
           <span className="fluxo-detalhes__codigo">{disciplina.codigo} · Semestre {disciplina.semestre}</span>
@@ -31,11 +34,13 @@ export function PainelDetalhesDisciplina({ disciplina, disciplinasPorId, estado,
           </p>
         </div>
         <fieldset className="fluxo-detalhes__situacao" disabled={estado.indisponivel || bloqueado}>
-          <legend>Minha situação</legend>
+          <legend>Minha situação <span role="status" className="fluxo-salvando">
+            {pendente && `Salvando ${disciplinasPorId.get(pendente.id)?.codigo ?? 'progresso'}…`}
+          </span></legend>
           <div className="fluxo-detalhes__estado" data-bloqueado={!!bloqueado}>
             <div className="fluxo-detalhes__radios">
               {situacoes.map(situacao => {
-                const ativa = disciplina.situacao === situacao;
+                const ativa = situacaoExibida === situacao;
                 return (
                   <label key={situacao} data-atual={ativa}>
                     <input type="radio" name="situacao-academica" checked={ativa}
@@ -75,7 +80,7 @@ export function PainelDetalhesDisciplina({ disciplina, disciplinasPorId, estado,
           <p>{disciplina.ementa?.trim() || 'A ementa desta disciplina ainda não está cadastrada no Trilha. Consulte a coordenação para obter as informações oficiais.'}</p>
         </section>
         <div className="fluxo-detalhes__acoes">
-          <Botao variante="secundario" disabled={estado.escrevendo} onClick={aoFechar}>Fechar detalhes</Botao>
+          <Botao variante="secundario" onClick={aoFechar}>Fechar detalhes</Botao>
         </div>
       </div>
     </DialogoTrilha>
