@@ -1,6 +1,8 @@
+import '../../../styles/fluxograma.css';
 import { CarregamentoSobreposto } from '../../../componentes/CarregamentoSobreposto';
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Botao } from '../../../componentes/Botao';
+import { useCarregamentoDemorado } from '../../../infraestrutura/useCarregamentoDemorado';
 import type { DisciplinaFluxo } from '../../progresso/modelo/tipos';
 import { limparErroEscrita, selecionarOptativa } from '../../progresso/servicos/repositorioProgresso';
 import { useProgresso } from '../../progresso/servicos/useProgresso';
@@ -17,7 +19,9 @@ type Linha = ReturnType<typeof desenharLigacoes>[number];
 
 export function TelaFluxograma() {
   const estado = useProgresso();
-  const { visao } = estado;
+  const { visao, pendente } = estado;
+  const atualizacaoDemorada = useCarregamentoDemorado(estado.atualizando);
+  const carregando = estado.escrevendo || (estado.consultando && (!estado.atualizando || atualizacaoDemorada));
   const [foco, definirFoco] = useState<number | null>(null);
   const [detalhes, definirDetalhes] = useState(false);
   const [modo, definirModo] = useState<ModoDependencias>('completo');
@@ -62,18 +66,22 @@ export function TelaFluxograma() {
   useLayoutEffect(() => {
     const elemento = panorama.current;
     const relacoes = caminho?.relacoes;
-    if (!elemento || !relacoes?.length) {
-      definirLinhas([]);
+    if (!elemento || !caminho || !relacoes?.length) {
+      definirLinhas(atuais => atuais.length ? [] : atuais);
       return;
     }
 
+    // Uma rota pode atravessar cartões atenuados. Medir só os que estão em foco ou ligados.
+    const cartoes = elemento.querySelectorAll<HTMLElement>('[data-disciplina-id]');
+    const alvos = new Set([...cartoes].filter(cartao =>
+      caminho.ids.has(Number(cartao.dataset.disciplinaId)),
+    ));
     function medir() {
       if (!elemento) return;
       const area = elemento.getBoundingClientRect();
       const escala = zoom / 100;
       const limites = new Map<number, { esquerda: number; direita: number; topo: number; altura: number }>();
-      for (const cartao of elemento.querySelectorAll<HTMLElement>('[data-disciplina-id]')) {
-        if (cartao.dataset.atenuada === 'true') continue;
+      for (const cartao of alvos) {
         const retangulo = cartao.getBoundingClientRect();
         const caixa = {
           esquerda: (retangulo.left - area.left) / escala,
@@ -84,26 +92,40 @@ export function TelaFluxograma() {
         limites.set(Number(cartao.dataset.disciplinaId), caixa);
       }
       const corredor = Number.parseFloat(getComputedStyle(elemento).getPropertyValue('--fluxo-corredor'));
-      definirLinhas(desenharLigacoes(relacoes ?? [], limites, corredor));
+      const novas = desenharLigacoes(relacoes ?? [], limites, corredor);
+      definirLinhas(atuais => {
+        const iguais = atuais.length === novas.length && atuais.every((linha, indice) =>
+          linha.chave === novas[indice]?.chave && linha.caminho === novas[indice]?.caminho,
+        );
+        return iguais ? atuais : novas;
+      });
     }
 
-    const quadro = requestAnimationFrame(medir);
-    const observador = new ResizeObserver(medir);
+    let quadro: number | undefined;
+    function agendarMedicao() {
+      if (quadro !== undefined) return;
+      quadro = requestAnimationFrame(() => {
+        quadro = undefined;
+        medir();
+      });
+    }
+    agendarMedicao();
+    const observador = new ResizeObserver(agendarMedicao);
     observador.observe(elemento);
-    elemento.querySelectorAll('[data-disciplina-id]').forEach(cartao => observador.observe(cartao));
+    cartoes.forEach(cartao => observador.observe(cartao));
     // O hover do protótipo desloca o cartão em 2 px. Recalcular ao fim
     // da transição evita manter uma seta na posição transitória do cartão.
     function aoTerminarTransicao(evento: TransitionEvent) {
       if (evento.propertyName === 'transform' && evento.target instanceof HTMLElement
-        && evento.target.matches('[data-disciplina-id]')) medir();
+        && alvos.has(evento.target)) agendarMedicao();
     }
     elemento.addEventListener('transitionend', aoTerminarTransicao);
-    window.addEventListener('resize', medir);
+    window.addEventListener('resize', agendarMedicao);
     return () => {
-      cancelAnimationFrame(quadro);
+      if (quadro !== undefined) cancelAnimationFrame(quadro);
       observador.disconnect();
       elemento.removeEventListener('transitionend', aoTerminarTransicao);
-      window.removeEventListener('resize', medir);
+      window.removeEventListener('resize', agendarMedicao);
     };
   }, [caminho, zoom, telaCheia]);
 
@@ -122,7 +144,7 @@ export function TelaFluxograma() {
 
   useEffect(() => {
     function usarEscape(evento: KeyboardEvent) {
-      if (evento.key !== 'Escape' || detalhes) return;
+      if (evento.key !== 'Escape' || detalhes || carregando) return;
       if (telaCheia && !document.fullscreenElement) definirTelaCheia(false);
       definirFoco(null);
       definirModo('completo');
@@ -131,7 +153,7 @@ export function TelaFluxograma() {
     return () => {
       document.removeEventListener('keydown', usarEscape);
     };
-  }, [detalhes, telaCheia]);
+  }, [carregando, detalhes, telaCheia]);
 
   async function alternarTelaCheia() {
     const elemento = painel.current;
@@ -161,15 +183,15 @@ export function TelaFluxograma() {
     }
   }
 
-  function selecionarCartao(id: number) {
+  const selecionarCartao = useCallback((id: number, ativo: boolean) => {
     limparErroEscrita();
     definirAcaoOptativa(false);
-    if (foco === id) {
+    if (ativo) {
       definirDetalhes(true);
     } else {
       definirFoco(id);
     }
-  }
+  }, []);
 
   function fecharDetalhes() {
     definirDetalhes(false);
@@ -273,7 +295,10 @@ export function TelaFluxograma() {
                         {itens.map(disciplina => {
                           const ativa = focoValido === disciplina.id_item_matriz;
                           const relacionada = !!caminho?.ids.has(disciplina.id_item_matriz);
-                          return <CartaoDisciplina key={disciplina.id_item_matriz} disciplina={disciplina}
+                          return <CartaoDisciplina key={disciplina.id_item_matriz}
+                            id_item_matriz={disciplina.id_item_matriz} nome={disciplina.nome} codigo={disciplina.codigo}
+                            situacao={disciplina.situacao} requisitos_atendidos={disciplina.requisitos_atendidos}
+                            creditos={disciplina.creditos} min_creditos={disciplina.min_creditos} ofertada={disciplina.ofertada}
                             foco={ativa} relacionado={relacionada} atenuado={!!caminho && !relacionada} aoSelecionar={selecionarCartao} />;
                         })}
                       </div>
@@ -288,6 +313,7 @@ export function TelaFluxograma() {
               estado={estado} aoFechar={fecharDetalhes} />}
           </section>
           <EscolhaOptativas optativas={optativas} disciplinasPorId={porId} resumo={visao.resumo}
+            pendente={pendente && 'optativa_selecionada' in pendente ? pendente : null}
             indisponivel={estado.indisponivel} erro={acaoOptativa ? estado.erroConsulta || estado.erroEscrita : ''}
             recuperar={acaoOptativa && recuperar} consultando={estado.consultando}
             aoSelecionar={(id, selecionada) => {
@@ -296,9 +322,9 @@ export function TelaFluxograma() {
             }} />
         </>
       )}
-      {(estado.escrevendo || estado.consultando) && (
+      {carregando && (
         <CarregamentoSobreposto mensagem={estado.escrevendo
-          ? (acaoOptativa ? 'Salvando seleção de optativa…' : 'Salvando situação da disciplina…')
+          ? (pendente && 'optativa_selecionada' in pendente ? 'Salvando seleção de optativa…' : 'Salvando situação da disciplina…')
           : (estado.atualizando ? 'Atualizando progresso…' : 'Carregando progresso…')} />
       )}
     </section>

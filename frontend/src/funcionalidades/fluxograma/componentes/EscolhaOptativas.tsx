@@ -9,6 +9,7 @@ interface Propriedades {
   disciplinasPorId: Map<number, DisciplinaFluxo>;
   resumo: ResumoProgresso;
   indisponivel: boolean;
+  pendente: { id: number; optativa_selecionada: boolean } | null;
   erro: string;
   recuperar: boolean;
   consultando: boolean;
@@ -16,7 +17,7 @@ interface Propriedades {
 }
 
 export function EscolhaOptativas({
-  optativas, disciplinasPorId, resumo, indisponivel, erro, recuperar, consultando, aoSelecionar,
+  optativas, disciplinasPorId, resumo, indisponivel, pendente, erro, recuperar, consultando, aoSelecionar,
 }: Propriedades) {
   const meta = resumo.optativas_necessarias;
   const escolhidas = resumo.optativas_selecionadas;
@@ -44,7 +45,8 @@ export function EscolhaOptativas({
       ) : (
         <div className="fluxo-optativas__grade">
           {optativas.map(disciplina => {
-            const selecionada = disciplina.optativa_selecionada;
+            const salvando = pendente?.id === disciplina.id_item_matriz;
+            const selecionada = salvando ? pendente.optativa_selecionada : disciplina.optativa_selecionada;
             const emProgresso = disciplina.situacao !== 'A_CURSAR';
             const corpo = <>
               <span className="fluxo-optativa__meta">

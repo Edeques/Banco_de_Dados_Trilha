@@ -910,19 +910,6 @@
    Estado das operações
    ================================================== */
 
-.editor-planejamento__operacao {
-  color: var(--cor-texto-secundario);
-
-  font-size: 0.82rem;
-}
-
-.editor-planejamento__operacao:empty {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-}
-
 
 .editor-planejamento__erro {
   display: flex;

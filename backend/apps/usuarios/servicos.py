@@ -139,18 +139,14 @@ def criar_coordenador(nome, email, senha, id_curso):
 
 
 def obter_papel(usuario):
-    eh_aluno = Aluno.objects.filter(
-        id_usuario=usuario
-    ).exists()
+    # Consulte os dois vínculos no mesmo instante, inclusive para detectar papéis ambíguos.
+    vinculos = Usuario.objects.filter(pk=usuario.pk).values_list('aluno__pk', 'coordenador__pk').first()
+    id_aluno, id_coordenador = vinculos or (None, None)
 
-    eh_coordenador = Coordenador.objects.filter(
-        id_usuario=usuario
-    ).exists()
-
-    if eh_aluno and not eh_coordenador:
+    if id_aluno is not None and id_coordenador is None:
         return 'ALUNO'
 
-    if eh_coordenador and not eh_aluno:
+    if id_coordenador is not None and id_aluno is None:
         return 'COORDENADOR'
 
     raise ValidationError(

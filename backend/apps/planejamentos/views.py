@@ -228,9 +228,12 @@ def _responder_escrita(request, id_planejamento, operacao, serializador, status_
         recurso = _executar_operacao_planejamento(
             operacao, request.user, id_planejamento, **dados
         )
-        resposta = serializador(recurso).data
+        resposta = serializador(recurso).data if serializador is not None else None
         if incluir_planejamento:
             planejamento = obter_detalhe_planejamento(request.user, id_planejamento)
+            if resposta is None:
+                resposta = {}
+                status_http = status.HTTP_200_OK
             resposta['planejamento_atualizado'] = DetalhePlanejamentoSerializer(planejamento).data
 
     return Response(resposta, status=status_http)
@@ -298,15 +301,13 @@ class DetalheSemestreView(APIView):
         id_planejamento,
         id_semestre_planejamento
     ):
-        _executar_operacao_planejamento(
-            excluir_semestre,
-            request.user,
+        return _responder_escrita(
+            request,
             id_planejamento,
-            id_semestre_planejamento
-        )
-
-        return Response(
-            status=status.HTTP_204_NO_CONTENT
+            excluir_semestre,
+            None,
+            status.HTTP_204_NO_CONTENT,
+            {'id_semestre_planejamento': id_semestre_planejamento},
         )
 
 
@@ -371,17 +372,14 @@ class DetalheItemPlanejamentoView(APIView):
             raise_exception=True
         )
 
-        item = _executar_operacao_planejamento(
-            movimentar_item_planejamento,
-            request.user,
+        return _responder_escrita(
+            request,
             id_planejamento,
-            id_item_planejamento,
-            **serializador.validated_data
+            movimentar_item_planejamento,
+            ItemPlanejamentoSerializer,
+            status.HTTP_200_OK,
+            {**serializador.validated_data, 'id_item_planejamento': id_item_planejamento},
         )
-
-        resposta = ItemPlanejamentoSerializer(item)
-
-        return Response(resposta.data)
 
     def delete(
         self,
@@ -389,15 +387,13 @@ class DetalheItemPlanejamentoView(APIView):
         id_planejamento,
         id_item_planejamento
     ):
-        _executar_operacao_planejamento(
-            excluir_item_planejamento,
-            request.user,
+        return _responder_escrita(
+            request,
             id_planejamento,
-            id_item_planejamento
-        )
-
-        return Response(
-            status=status.HTTP_204_NO_CONTENT
+            excluir_item_planejamento,
+            None,
+            status.HTTP_204_NO_CONTENT,
+            {'id_item_planejamento': id_item_planejamento},
         )
     
 

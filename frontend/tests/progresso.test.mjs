@@ -140,13 +140,34 @@ test('consulta compartilhada aplica o snapshot de escrita sem GET adicional e im
   await entrar();
   await Promise.all([progresso.consultarProgresso(), progresso.consultarProgresso()]);
   const primeira = progresso.alterarSituacao(100, 'CURSADA');
+  assert.deepEqual(progresso.obterProgresso().pendente, { id: 100, situacao: 'CURSADA' });
+  assert.equal(progresso.obterProgresso().visao.disciplinas[0].situacao, 'A_CURSAR');
   assert.equal(await progresso.alterarSituacao(100, 'CURSADA'), false);
   confirmar.resolve(json(dados(10, 'CURSADA')));
   assert.equal(await primeira, true);
+  assert.equal(progresso.obterProgresso().pendente, null);
   await progresso.consultarProgresso();
   assert.equal(progresso.obterProgresso().visao.resumo.percentual, 100);
   assert.equal(consultas, 1);
   assert.equal(escritas, 1);
+});
+
+test('rejeição retira a escolha provisória e identifica a disciplina sem alterar a visão confirmada', async contexto => {
+  const visao = dados();
+  visao.disciplinas[0].codigo = 'ALG01';
+  const entrar = preparar(contexto, url => url === urlProgresso
+    ? json(visao)
+    : Response.json({ situacao: 'Há dependências.' }, { status: 400 }));
+  await entrar();
+  await progresso.consultarProgresso();
+  const alteracao = progresso.alterarSituacao(100, 'CURSADA');
+  assert.ok(progresso.obterProgresso().pendente);
+  assert.equal(await alteracao, false);
+  const estado = progresso.obterProgresso();
+  assert.equal(estado.pendente, null);
+  assert.equal(estado.escrevendo, false);
+  assert.deepEqual(estado.visao, visao);
+  assert.match(estado.erroEscrita, /ALG01.*Há dependências/);
 });
 
 test('consulta em cache não publica carregamento e volta a consultar após 30 segundos', async contexto => {

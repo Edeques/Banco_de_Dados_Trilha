@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from django.db import IntegrityError, close_old_connections, connection, connections, transaction
 from django.test import SimpleTestCase, TransactionTestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
@@ -344,6 +345,40 @@ class OfertasAPITest(APITestCase):
         ultimo = publicada['disciplinas'][0]['encontros'][-1]['id_encontro']
         self.assertEqual(self.client.delete(f'{rota}disciplinas/{id_item}/encontros/{ultimo}/').status_code, 400)
         self.assertTrue(Encontro.objects.filter(pk=ultimo).exists())
+
+    def test_criacao_em_lote_mantem_consultas_com_mais_disciplinas(self):
+        with CaptureQueriesContext(connection) as uma_disciplina:
+            self.criar()
+        dados = self.dados([
+            {'id_disciplina': d.pk, 'encontros': [encontro(1), encontro(2)]}
+            for d in (self.base, self.opt, self.exclusiva)
+        ])
+        with CaptureQueriesContext(connection) as varias_disciplinas:
+            resposta = self.criar(dados)
+        self.assertEqual(len(uma_disciplina), len(varias_disciplinas))
+        self.assertEqual([len(d['encontros']) for d in resposta['disciplinas']], [2, 2, 2])
+
+    def test_edicao_em_lote_preserva_ids_de_encontros_e_itens_mantidos(self):
+        oferta = self.criar(self.dados([
+            {'id_disciplina': self.base.pk, 'encontros': [encontro(1), encontro(2)]},
+            {'id_disciplina': self.opt.pk, 'encontros': [encontro(1)]},
+        ]))
+        base = next(d for d in oferta['disciplinas'] if d['id_disciplina'] == self.base.pk)
+        rota = f'{ROTA}{oferta["id_oferta"]}/'
+        resposta = self.client.patch(rota, {
+            'revisao': oferta['revisao'],
+            'disciplinas': [
+                {'id_disciplina': self.base.pk, 'encontros': [encontro(1), encontro(3)]},
+                {'id_disciplina': self.exclusiva.pk, 'encontros': [encontro(1)]},
+            ],
+        }, format='json')
+        self.assertEqual(resposta.status_code, 200, resposta.data)
+        itens = {d['id_disciplina']: d for d in resposta.data['disciplinas']}
+        self.assertEqual(set(itens), {self.base.pk, self.exclusiva.pk})
+        alterada = itens[self.base.pk]
+        self.assertEqual(alterada['id_item_oferta'], base['id_item_oferta'])
+        self.assertEqual(alterada['encontros'][0], base['encontros'][0])
+        self.assertEqual([horario['dia_semana'] for horario in alterada['encontros']], [1, 3])
 
     def test_encerramento_automatico_e_liberacao_do_curso(self):
         primeira, segunda = self.criar(), self.criar()

@@ -2,6 +2,7 @@
 import {
   useEffect,
   useState,
+  type ComponentType,
 } from 'react';
 
 import {
@@ -20,14 +21,7 @@ import {
   consultarCursos,
 } from '../dados/repositorioCatalogo';
 
-import {
-  TelaPerfil,
-} from '../funcionalidades/perfil/componentes/TelaPerfil';
-
-import { TelaCoordenacao } from '../funcionalidades/coordenacao/componentes/TelaCoordenacao';
-import { TelaMatricula } from '../funcionalidades/matricula/componentes/TelaMatricula';
-import { TelaFluxograma } from '../funcionalidades/fluxograma/componentes/TelaFluxograma';
-import { TelaPlanejamentos } from '../funcionalidades/planejamentos/componentes/TelaPlanejamentos';
+import { Botao } from '../componentes/Botao';
 import { PainelFuncionalidadePendente } from './componentes/PainelFuncionalidadePendente';
 import { obterIdentidadeSessao } from '../funcionalidades/autenticacao/sessao';
 
@@ -35,6 +29,49 @@ import type {
   PerfilUsuario,
 } from '../funcionalidades/autenticacao/tipos';
 
+
+// A tela pode iniciar a consulta assim que o módulo chega, sem o tempo mínimo
+// de exibição do fallback do Suspense. Apenas o componente fica em memória.
+function telaSobDemanda<Props extends object>(importar: () => Promise<ComponentType<Props>>) {
+  let carregada: ComponentType<Props> | undefined;
+
+  return function TelaSobDemanda(props: Props) {
+    const [Tela, definirTela] = useState(() => carregada);
+    const [falha, definirFalha] = useState(false);
+
+    useEffect(() => {
+      if (Tela) return;
+      let ativa = true;
+      importar().then(componente => {
+        carregada = componente;
+        if (ativa) definirTela(() => componente);
+      }).catch(() => {
+        if (ativa) definirFalha(true);
+      });
+      return () => { ativa = false; };
+    }, [Tela]);
+
+    if (Tela) return <Tela {...props} />;
+    if (falha) {
+      return <div role="alert">
+        <p>Não foi possível abrir esta página.</p>
+        <Botao onClick={() => window.location.reload()}>Recarregar</Botao>
+      </div>;
+    }
+    return <p role="status">Carregando página…</p>;
+  };
+}
+
+const TelaCoordenacao = telaSobDemanda(async () =>
+  (await import('../funcionalidades/coordenacao/componentes/TelaCoordenacao')).TelaCoordenacao);
+const TelaFluxograma = telaSobDemanda(async () =>
+  (await import('../funcionalidades/fluxograma/componentes/TelaFluxograma')).TelaFluxograma);
+const TelaMatricula = telaSobDemanda(async () =>
+  (await import('../funcionalidades/matricula/componentes/TelaMatricula')).TelaMatricula);
+const TelaPerfil = telaSobDemanda(async () =>
+  (await import('../funcionalidades/perfil/componentes/TelaPerfil')).TelaPerfil);
+const TelaPlanejamentos = telaSobDemanda(async () =>
+  (await import('../funcionalidades/planejamentos/componentes/TelaPlanejamentos')).TelaPlanejamentos);
 
 interface PropriedadesAreaAutenticada {
   perfil: PerfilUsuario;

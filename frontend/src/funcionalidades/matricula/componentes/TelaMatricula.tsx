@@ -1,12 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import '../../../styles/fluxograma.css';
+import '../../../styles/ofertas.css';
+import '../../../styles/matricula.css';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Botao } from '../../../componentes/Botao';
 import { CarregamentoSobreposto } from '../../../componentes/CarregamentoSobreposto';
 import { mensagemApi } from '../../../infraestrutura/api';
+import { useCarregamentoDemorado } from '../../../infraestrutura/useCarregamentoDemorado';
 import { useAtualizacaoAutomatica } from '../../../infraestrutura/useAtualizacaoAutomatica';
-import { listarOfertasAluno } from '../../ofertas/repositorioOfertas';
+import { listarOfertasAluno, obterOfertasAlunoEmCache } from '../../ofertas/repositorioOfertas';
 import { correspondeTurno, dataCivil, formatarEncontro, type Turno } from '../../ofertas/regrasOfertas';
 import type { ItemOfertaAluno, OfertaAluno } from '../../ofertas/tipos';
-import '../../../styles/matricula.css';
+import { obterProgresso, observarProgresso } from '../../progresso/servicos/repositorioProgresso';
 
 const TURNOS: { valor: Turno; nome: string }[] = [
   { valor: 'todos', nome: 'Todos os turnos' },
@@ -41,12 +45,13 @@ function CartaoMatricula({ item }: { item: ItemOfertaAluno }) {
   </article>;
 }
 
-function TelaSemOferta({ aoFluxograma }: { aoFluxograma: () => void }) {
+function TelaSemOferta({ aoFluxograma, feedback }: { aoFluxograma: () => void; feedback: ReactNode }) {
   return <main className="matricula-sem-oferta-pagina" aria-labelledby="titulo-sem-oferta">
     <section className="matricula-sem-oferta" role="status">
       <div className="matricula-sem-oferta__icone"><IconeCalendario /></div>
       <h1 id="titulo-sem-oferta">Nenhuma oferta publicada</h1>
       <p>A coordenação ainda não publicou uma oferta de matrícula para seu curso. Quando um período estiver disponível, as disciplinas liberadas e seus horários aparecerão aqui.</p>
+      {feedback}
       <Botao onClick={aoFluxograma}>Voltar ao fluxograma</Botao>
     </section>
   </main>;
@@ -73,51 +78,63 @@ function PeriodoMatricula({ oferta }: { oferta: OfertaAluno }) {
 }
 
 export function TelaMatricula({ aoFluxograma }: { aoFluxograma: () => void }) {
-  const [ofertas, definirOfertas] = useState<OfertaAluno[] | null>(null);
+  const { visao: progresso, requerConsulta: progressoIncerto } = useSyncExternalStore(observarProgresso, obterProgresso);
+  const [dados, definirDados] = useState<{ ofertas: OfertaAluno[] | null; progresso: typeof progresso; progressoIncerto: boolean }>(
+    () => ({ ofertas: obterOfertasAlunoEmCache(), progresso, progressoIncerto }),
+  );
   const [erro, definirErro] = useState('');
   const [consultando, definirConsultando] = useState(true);
   const [tentativa, definirTentativa] = useState(0);
   const [turno, definirTurno] = useState<Turno>('todos');
-  const consultaPendente = useRef(false);
+  const prazoConsultado = useRef<string | null>(null);
 
   useEffect(() => {
     const controlador = new AbortController();
-    consultaPendente.current = true;
     definirConsultando(true);
     definirErro('');
     listarOfertasAluno(controlador.signal, true).then(lista => {
-      if (!controlador.signal.aborted) definirOfertas(lista);
+      if (!controlador.signal.aborted) definirDados({ ofertas: lista, progresso, progressoIncerto });
     }).catch(falha => {
-      if (!controlador.signal.aborted) { definirOfertas(null); definirErro(mensagemApi(falha, 'Não foi possível consultar a oferta de matrícula.')); }
+      if (!controlador.signal.aborted) definirErro(mensagemApi(falha, 'Não foi possível consultar a oferta de matrícula.'));
     }).finally(() => {
-      if (!controlador.signal.aborted) {
-        consultaPendente.current = false;
-        definirConsultando(false);
-      }
+      if (!controlador.signal.aborted) definirConsultando(false);
     });
     return () => controlador.abort();
-  }, [tentativa]);
+  }, [tentativa, progresso, progressoIncerto]);
 
-  const oferta = ofertas?.find(o => o.status === 'PUBLICADA' && (!o.data_encerramento || Date.parse(o.data_encerramento) > Date.now()));
+  const ofertas = dados.progresso === progresso && dados.progressoIncerto === progressoIncerto ? dados.ofertas : null;
+  const atualizacaoDemorada = useCarregamentoDemorado(consultando && ofertas !== null);
+  const publicada = ofertas?.find(o => o.status === 'PUBLICADA');
+  const prazo = publicada?.data_encerramento ?? null;
+  const oferta = !prazo || Date.parse(prazo) > Date.now() ? publicada : undefined;
   useAtualizacaoAutomatica({
-    ativa: !consultando && !erro,
-    prazo: oferta?.data_encerramento,
-    atualizar: () => {
-      if (!consultaPendente.current) definirTentativa(n => n + 1);
+    ativa: !consultando,
+    prazo: prazo === prazoConsultado.current ? null : prazo,
+    atualizar: origem => {
+      if (origem === 'prazo' && prazo && Date.parse(prazo) <= Date.now()) prazoConsultado.current = prazo;
+      definirTentativa(n => n + 1);
     },
   });
 
   const elegiveis = oferta?.disciplinas.filter(item => item.situacao === 'A_CURSAR' && item.requisitos_atendidos) ?? [];
   const visiveis = elegiveis.filter(item => correspondeTurno(item, turno));
 
-  if (ofertas && !consultando && !oferta) return <TelaSemOferta aoFluxograma={aoFluxograma} />;
+  const feedback = erro && <div className="oferta-erro" role="alert">
+    <p>{erro}</p>
+    <Botao variante="secundario" disabled={consultando} onClick={() => definirTentativa(n => n + 1)}>Tentar novamente</Botao>
+  </div>;
+
+  const carregamento = consultando && (ofertas === null || atualizacaoDemorada) &&
+    <CarregamentoSobreposto mensagem={ofertas ? 'Atualizando oferta de matrícula…' : 'Consultando oferta de matrícula…'} />;
+
+  if (ofertas && !oferta) return <>
+    <TelaSemOferta aoFluxograma={aoFluxograma} feedback={feedback} />
+    {carregamento}
+  </>;
 
   return <section className="matricula-tela" aria-labelledby="titulo-matricula">
     <header><h1 className="titulo-pagina" id="titulo-matricula">Matrícula</h1></header>
-    {erro && <div className="matricula-falha" role="alert">
-      <p>{erro}</p>
-      <Botao variante="secundario" disabled={consultando} onClick={() => definirTentativa(n => n + 1)}>Tentar novamente</Botao>
-    </div>}
+    {feedback}
     {oferta && <>
       <PeriodoMatricula oferta={oferta} />
       <section className="matricula-oferta" aria-labelledby="titulo-disciplinas-matricula">
@@ -144,6 +161,6 @@ export function TelaMatricula({ aoFluxograma }: { aoFluxograma: () => void }) {
             </div>}
       </section>
     </>}
-    {consultando && <CarregamentoSobreposto mensagem={ofertas ? 'Atualizando oferta de matrícula…' : 'Consultando oferta de matrícula…'} />}
+    {carregamento}
   </section>;
 }

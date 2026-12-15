@@ -279,10 +279,10 @@ export function editarSemestre(
 export function excluirSemestre(
   idPlanejamento: number,
   idSemestre: number
-): Promise<void> {
+): Promise<ResultadoEscritaEditor> {
 
-  return requisitarPlanejamentos<void>(
-    `${rotaSemestres(idPlanejamento)}${idSemestre}/`,
+  return requisitarPlanejamentos<ResultadoEscritaEditor>(
+    `${rotaSemestres(idPlanejamento)}${idSemestre}/${INCLUIR_PLANEJAMENTO}`,
     {
       metodo: 'DELETE',
     }
@@ -327,10 +327,10 @@ export function movimentarItemPlanejamento(
   idPlanejamento: number,
   idItemPlanejamento: number,
   dados: DadosMovimentacaoItemPlanejamento
-): Promise<ItemPlanejamentoApi> {
+): Promise<RespostaEscritaPlanejamento<ItemPlanejamentoApi>> {
 
-  return requisitarPlanejamentos<ItemPlanejamentoApi>(
-    `${rotaItens(idPlanejamento)}${idItemPlanejamento}/`,
+  return requisitarPlanejamentos<RespostaEscritaPlanejamento<ItemPlanejamentoApi>>(
+    `${rotaItens(idPlanejamento)}${idItemPlanejamento}/${INCLUIR_PLANEJAMENTO}`,
     {
       metodo: 'PATCH',
       dados,
@@ -342,10 +342,10 @@ export function movimentarItemPlanejamento(
 export function excluirItemPlanejamento(
   idPlanejamento: number,
   idItemPlanejamento: number
-): Promise<void> {
+): Promise<ResultadoEscritaEditor> {
 
-  return requisitarPlanejamentos<void>(
-    `${rotaItens(idPlanejamento)}${idItemPlanejamento}/`,
+  return requisitarPlanejamentos<ResultadoEscritaEditor>(
+    `${rotaItens(idPlanejamento)}${idItemPlanejamento}/${INCLUIR_PLANEJAMENTO}`,
     {
       metodo: 'DELETE',
     }

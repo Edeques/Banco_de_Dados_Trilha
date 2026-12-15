@@ -1,5 +1,8 @@
+import '../../../styles/perfil.css';
+import '../../../styles/fluxograma.css';
 import { CarregamentoSobreposto } from '../../../componentes/CarregamentoSobreposto';
 import { CirculosCarregamento } from '../../../componentes/CirculosCarregamento';
+import { useCarregamentoDemorado } from '../../../infraestrutura/useCarregamentoDemorado';
 import {
   Botao,
 } from '../../../componentes/Botao';
@@ -29,6 +32,12 @@ export function TelaPerfil({
 }: PropriedadesTelaPerfil) {
 
   const progresso = useProgresso();
+  const salvamentoBloqueante = progresso.escrevendo && !progresso.pendente;
+  const consultaBloqueante = progresso.consultando && (!progresso.visao || progresso.requerConsulta);
+  const atualizacaoDemorada = useCarregamentoDemorado(progresso.consultando && !consultaBloqueante);
+  const mensagemCarregamento = salvamentoBloqueante
+    ? 'Salvando progresso…'
+    : progresso.visao ? 'Atualizando progresso…' : 'Carregando progresso…';
 
   const nomeCursoExibido = nomeCurso.replace(
     /\s*[—–-]\s*UECE\s*$/i,
@@ -49,6 +58,9 @@ export function TelaPerfil({
       >
         Perfil
       </h1>
+      {progresso.pendente && <small className="perfil-carregamento" role="status">
+        <CirculosCarregamento localizado /> Salvando progresso…
+      </small>}
 
 
       <article
@@ -161,7 +173,9 @@ export function TelaPerfil({
 
       </article>
 
-      {(progresso.escrevendo || progresso.consultando) && <CarregamentoSobreposto mensagem={progresso.escrevendo ? 'Salvando progresso…' : progresso.visao ? 'Atualizando progresso…' : 'Carregando progresso…'} />}
+      {(salvamentoBloqueante || consultaBloqueante || atualizacaoDemorada) && (
+        <CarregamentoSobreposto mensagem={mensagemCarregamento} />
+      )}
     </section>
   );
 }

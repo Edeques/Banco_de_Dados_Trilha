@@ -17,6 +17,9 @@ interface Propriedades {
 
 export function PainelDetalhesDisciplina({ disciplina, disciplinasPorId, estado, aoFechar }: Propriedades) {
   const bloqueado = estado.visao?.bloqueado_por_oferta;
+  const pendente = estado.pendente;
+  const situacaoExibida = pendente?.id === disciplina.id_item_matriz && 'situacao' in pendente
+    ? pendente.situacao : disciplina.situacao;
   const faltamCreditos = disciplina.creditos_para_requisitos < disciplina.min_creditos;
   const pendencias = disciplina.pre_requisitos_pendentes;
   const mostrarRequisitos = !bloqueado && (pendencias.length > 0 || faltamCreditos);
@@ -35,7 +38,7 @@ export function PainelDetalhesDisciplina({ disciplina, disciplinasPorId, estado,
           <div className="fluxo-detalhes__estado" data-bloqueado={!!bloqueado}>
             <div className="fluxo-detalhes__radios">
               {situacoes.map(situacao => {
-                const ativa = disciplina.situacao === situacao;
+                const ativa = situacaoExibida === situacao;
                 return (
                   <label key={situacao} data-atual={ativa}>
                     <input type="radio" name="situacao-academica" checked={ativa}
