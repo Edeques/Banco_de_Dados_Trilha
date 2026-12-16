@@ -344,8 +344,6 @@
   border-radius: 9px;
   background: #f7faf7;
 }
-.oferta-agenda-editor__cabecalho { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--cor-primaria-escura); font-size: .76rem; }
-.oferta-agenda-editor__cabecalho span { color: var(--cor-texto-secundario); font-size: .65rem; font-weight: 500; }
 .oferta-selecao-agenda { display: grid; gap: 4px; }
 .oferta-selecao-agenda__rotulo { color: var(--cor-texto-secundario); font-size: .68rem; font-weight: 750; }
 .oferta-opcoes-turno { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
@@ -413,11 +411,10 @@
 .matricula-horarios--destaque li { padding: 5px 7px; border: 1px solid #d7e8db; border-radius: 6px; background: #fff; color: #315641; font-size: .72rem; font-weight: 700; }
 
 @media (min-width: 851px) {
-  .oferta-formulario { height: clamp(360px, calc(100svh - 250px), 740px); }
+  .oferta-formulario { height: auto; }
 }
 @media (min-width: 641px) and (max-width: 850px) {
-  .oferta-formulario { height: clamp(360px, calc(100svh - 250px), 680px); }
-  .oferta-editor-grade { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
+  .oferta-formulario { height: auto; }
 }
 @media (max-width: 640px) {
   .oferta-formulario { height: auto; min-height: 0; max-height: none; overflow: visible; grid-template-rows: auto auto auto auto; }
@@ -469,6 +466,48 @@
   .oferta-catalogo, .oferta-itens-editor { min-height: 0; max-height: none; }
   .oferta-encontros-salvos { max-height: none; overflow: visible; }
 }
+
+/* Os painéis seguem o fluxo da página e a lista usa o estilo de seleção da matriz. */
+.ofertas-tela > .oferta-formulario {
+  flex: none;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  grid-template-rows: none;
+}
+.ofertas-tela .oferta-editor-grade {
+  height: auto;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.ofertas-tela .oferta-editor-grade > .oferta-painel {
+  display: grid;
+  height: auto;
+  overflow: visible;
+  align-content: start;
+}
+.ofertas-tela .oferta-catalogo {
+  display: grid;
+  gap: 8px;
+  max-height: min(55vh, 480px);
+  padding: 5px;
+  overflow: auto;
+}
+.ofertas-tela .oferta-escolha {
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #cbdacd;
+  border-left: 4px solid #189347;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 3px 10px #0c4b250f;
+}
+.ofertas-tela .oferta-escolha[data-selecionada="true"] { background: #f5fbf6; }
+.ofertas-tela .oferta-escolha__conteudo > strong { font-size: .88rem; }
+.ofertas-tela .oferta-escolha__codigo { font-size: .75rem; }
+.ofertas-tela .oferta-itens-editor { max-height: none; overflow: visible; }
 
 /* Resumo e cartões de Matrícula com menor altura e prazo em destaque. */
 .matricula-resumo { align-items: center; gap: 14px; }
@@ -530,4 +569,105 @@
     height: 100%;
     min-height: 0;
   }
+}
+
+/* Gestão de ofertas */
+.ofertas-tela .oferta-cabecalho {
+  padding-block-end: 12px;
+  border-bottom: 1px solid #d5e0d8;
+}
+.ofertas-tela .oferta-cabecalho .botao { border-radius: 3px; }
+.ofertas-tela .oferta-grupo { gap: 10px; }
+.ofertas-tela .oferta-grupo h2 { font-size: 1rem; }
+.ofertas-tela .oferta-grade {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 14px;
+}
+.ofertas-tela .oferta-cartao {
+  --oferta-acento: #a77822;
+  min-height: 0;
+  padding: 16px;
+  border-top: 4px solid var(--oferta-acento);
+  box-shadow: 0 2px 6px #103a2010;
+}
+.ofertas-tela .oferta-cartao[data-status="PUBLICADA"] { --oferta-acento: var(--cor-primaria); }
+.ofertas-tela .oferta-cartao[data-status="AGENDADA"] { --oferta-acento: #378b96; }
+.ofertas-tela .oferta-cartao h3 { color: var(--cor-primaria-escura); font-size: 1.12rem; }
+.oferta-metricas { margin: 0; }
+.oferta-metricas dt { color: var(--cor-texto-secundario); font-size: .75rem; }
+.oferta-metricas dd { margin: 0; color: var(--cor-texto); font-weight: 750; }
+.ofertas-tela .oferta-historico { padding: 0; border-color: #d5e0d8; overflow: hidden; }
+.ofertas-tela .oferta-historico > summary { padding: 12px 16px; background: #f2f7f3; }
+.ofertas-tela .oferta-historico > :not(summary) { margin: 12px 16px; }
+.oferta-historico__total {
+  display: inline-block;
+  min-width: 1.5rem;
+  border-radius: 999px;
+  background: #e2eee5;
+  text-align: center;
+  font-size: .76rem;
+}
+.ofertas-tela .oferta-cartao[data-historico] { gap: 8px; border-top: 1px solid var(--cor-borda); box-shadow: none; }
+.ofertas-tela .oferta-cartao[data-historico] h3 { font-size: .95rem; }
+.ofertas-tela .oferta-cartao[data-historico] .oferta-metricas div { border: 0; background: transparent; padding: 0; }
+.ofertas-tela .oferta-cartao[data-historico] .oferta-metricas dd { font-size: .83rem; }
+
+.ofertas-tela .oferta-formulario { gap: 12px; }
+.oferta-formulario__voltar { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 16px; }
+.oferta-formulario__voltar .titulo-pagina { margin: 0; }
+.ofertas-tela .oferta-painel--geral {
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 3px solid var(--cor-primaria);
+}
+.ofertas-tela .oferta-painel--geral h2 { font-size: .94rem; }
+.oferta-painel--geral .oferta-campos .campo-flutuante__entrada {
+  min-height: 44px;
+  height: 44px;
+  padding-block: 17px 5px;
+}
+.oferta-painel--geral .oferta-campos .campo-flutuante__entrada:is(:focus, :not(:placeholder-shown)) + .campo-flutuante__rotulo { top: 4px; }
+.ofertas-tela .oferta-editor-grade { gap: 12px; }
+.ofertas-tela .oferta-editor-grade > .oferta-painel { gap: 9px; padding: 12px; }
+.ofertas-tela .oferta-editor-grade > .oferta-painel h2 { font-size: .99rem; }
+.ofertas-tela .oferta-catalogo,
+.ofertas-tela .oferta-itens-editor { align-content: start; }
+.oferta-itens-total {
+  display: inline-block;
+  min-width: 1.45rem;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: #e3f1e7;
+  text-align: center;
+  font-size: .73rem;
+}
+.ofertas-tela .oferta-escolha {
+  border-left: 3px solid #9ac6a7;
+  padding: 8px 10px;
+}
+.ofertas-tela .oferta-escolha[data-selecionada="true"] { border-left-color: var(--cor-primaria); }
+.ofertas-tela .oferta-escolha__conteudo > strong { font-size: .84rem; }
+.oferta-escolha .oferta-escolha__matrizes { display: flex; }
+.oferta-escolha .oferta-matriz-vinculo { display: inline-flex; }
+.ofertas-tela .oferta-item-editor { padding: 10px; gap: 8px; }
+.ofertas-tela .oferta-item-editor header strong { font-size: .91rem; }
+.ofertas-tela .oferta-encontros-salvos { padding-block: 2px; }
+.ofertas-tela .oferta-encontros-salvos > strong { font-size: .75rem; }
+.ofertas-tela .oferta-adicionar-horario { min-height: 33px; border-radius: 6px; font-size: .75rem; }
+.ofertas-tela .oferta-agenda-editor {
+  gap: 8px;
+  padding: 10px;
+  border-color: #b9d8c3;
+  background: #f1f8f3;
+}
+.ofertas-tela .oferta-selecao-agenda__rotulo { font-size: .74rem; }
+.ofertas-tela .oferta-opcao-agenda { min-width: 36px; min-height: 31px; }
+.ofertas-tela .oferta-opcao-horario { min-height: 42px; }
+.ofertas-tela .oferta-opcao-horario small,
+.ofertas-tela .oferta-opcao-turno small { font-size: .67rem; }
+.ofertas-tela .oferta-opcoes-turno .oferta-opcao-turno { min-height: 42px; border-radius: 7px; }
+.ofertas-tela .oferta-agenda-editor__acoes .botao { font-size: .76rem; min-height: 34px; }
+.ofertas-tela .oferta-acoes--fixas { padding-block-start: 8px; border-top: 1px solid #dce8df; }
+@media (width <= 420px) {
+  .ofertas-tela .oferta-opcoes-turno .oferta-opcao-turno small { white-space: normal; }
 }

@@ -4,13 +4,14 @@ import { invalidarGestaoDeMatrizes } from '../../dados/repositorioCatalogo';
 import { invalidarCacheGestaoMatrizes } from '../coordenacao/repositorioMatrizes';
 import { confirmarPerfilAluno, obterContextoAcademico, obterEstadoSessao, obterIdentidadeSessao, observarSessao, requisitarAutenticado } from '../autenticacao/sessao';
 import type { PerfilAluno } from '../autenticacao/tipos';
-import { revalidarAposConsultaOferta } from '../progresso/servicos/repositorioProgresso';
+import { obterProgresso, revalidarAposConsultaOferta } from '../progresso/servicos/repositorioProgresso';
 import { SITUACOES } from './regrasOfertas';
 import type { CatalogoOferta, DadosOferta, OfertaAluno, OfertaCoordenacao } from './tipos';
 
 const BASE = '/ofertas/';
 const gestao = new CacheConsultas<OfertaCoordenacao[]>({ validadeMs: 15_000, limite: 1 });
-const aluno = new CacheConsultas<OfertaAluno[]>({ validadeMs: 15_000, limite: 1 });
+type ListaAluno = { ofertas: OfertaAluno[]; progresso: ReturnType<typeof obterProgresso>['visao'] };
+const aluno = new CacheConsultas<ListaAluno>({ validadeMs: 15_000, limite: 1 });
 let identidade = obterIdentidadeSessao();
 let vinculo = obterContextoAcademico();
 observarSessao(() => {
@@ -30,20 +31,55 @@ function validarOfertas<T extends OfertaCoordenacao | OfertaAluno>(resposta: { r
   return resposta.resultados;
 }
 
-export function listarOfertasGestao(signal: AbortSignal, forcar = false) {
-  const sessao = obterEstadoSessao();
-  if (sessao.situacao !== 'autenticado' || sessao.perfil.papel !== 'COORDENADOR' || identidade === null) throw new Error('Sessão de coordenação indisponível.');
-  const curso = sessao.perfil.id_curso;
-  return gestao.consultar(`${identidade}:${curso}`, async sinal => validarOfertas(
-    await requisitarAutenticado<{ resultados: OfertaCoordenacao[] }>(BASE, { signal: sinal }), curso, 'COORDENADOR'), signal, { forcar });
+export function prazoTransicaoOferta(oferta: OfertaCoordenacao | undefined) {
+  if (oferta?.status === 'AGENDADA') return oferta.data_publicacao;
+  if (oferta?.status === 'PUBLICADA') return oferta.data_encerramento;
+  return null;
 }
 
-export function listarOfertasAluno(signal: AbortSignal, forcar = false) {
+function contextoGestao() {
+  const sessao = obterEstadoSessao();
+  if (sessao.situacao !== 'autenticado' || sessao.perfil.papel !== 'COORDENADOR' || identidade === null) return null;
+  const curso = sessao.perfil.id_curso;
+  return { curso, chave: `${identidade}:${curso}` };
+}
+
+export function obterOfertasGestaoEmCache() {
+  const contexto = contextoGestao();
+  if (!contexto) return null;
+  const ofertas = gestao.obter(contexto.chave);
+  if (!ofertas || ofertas.some(oferta => {
+    const prazo = prazoTransicaoOferta(oferta);
+    return prazo !== null && Date.parse(prazo) <= Date.now();
+  })) return null;
+  return ofertas;
+}
+
+export async function listarOfertasGestao(signal: AbortSignal, forcar = false) {
+  const contexto = contextoGestao();
+  if (!contexto) throw new Error('Sessão de coordenação indisponível.');
+  const revalidar = forcar || obterOfertasGestaoEmCache() === null;
+  return gestao.consultar(contexto.chave, async sinal => validarOfertas(
+    await requisitarAutenticado<{ resultados: OfertaCoordenacao[] }>(BASE, { signal: sinal }), contexto.curso, 'COORDENADOR'), signal,
+  { forcar: revalidar });
+}
+
+export function obterOfertasAlunoEmCache() {
+  const contexto = obterContextoAcademico();
+  const resultado = contexto && aluno.obter(contexto);
+  const { visao, requerConsulta } = obterProgresso();
+  if (!resultado || requerConsulta || resultado.progresso !== visao || resultado.ofertas.some(oferta =>
+    oferta.data_encerramento !== null && Date.parse(oferta.data_encerramento) <= Date.now())) return null;
+  return resultado.ofertas;
+}
+
+export async function listarOfertasAluno(signal: AbortSignal, forcar = false) {
   const sessao = obterEstadoSessao();
   const contexto = obterContextoAcademico();
   if (sessao.situacao !== 'autenticado' || sessao.perfil.papel !== 'ALUNO' || !contexto) throw new Error('Sessão de aluno indisponível.');
   const curso = sessao.perfil.id_curso, matriz = sessao.perfil.id_matriz_ativa;
-  return aluno.consultar(contexto, async sinal => {
+  const progresso = obterProgresso().visao;
+  const resultado = await aluno.consultar(contexto, async sinal => {
     const lista = validarOfertas(await requisitarAutenticado<{ resultados: OfertaAluno[] }>(BASE, { signal: sinal }), curso, 'ALUNO');
     sinal.throwIfAborted();
     const oferta = lista[0];
@@ -55,8 +91,9 @@ export function listarOfertasAluno(signal: AbortSignal, forcar = false) {
       sinal.throwIfAborted();
     }
     if (obterContextoAcademico() === contexto) revalidarAposConsultaOferta(oferta?.disciplinas.map(d => d.id_item_matriz) ?? [], !!oferta, oferta?.data_encerramento ?? null);
-    return lista;
-  }, signal, { forcar });
+    return { ofertas: lista, progresso };
+  }, signal, { forcar: forcar || obterOfertasAlunoEmCache() === null });
+  return resultado.ofertas;
 }
 
 export async function consultarCatalogoOferta(signal: AbortSignal) {

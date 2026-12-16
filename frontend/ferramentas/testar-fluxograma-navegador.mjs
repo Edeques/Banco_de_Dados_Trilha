@@ -18,6 +18,8 @@ let matrizAtiva = 10;
 let mudancas = 0;
 let bloqueado = false;
 let ofertaSimulada = null;
+let progressoPendente;
+let ofertasPendentes;
 const historico = { 10: {}, 11: {} };
 const matrizes = [
   { id_matriz: 10, id_curso: 1, titulo: 'Currículo 2026', status: 'ARQUIVADA', ano: 2026, qtd_optativas_necessarias: 1 },
@@ -241,6 +243,7 @@ const servidor = createServer(async (req, res) => {
       return json({ ...resumo, disciplinas }, 201);
     }
     case '/api/v1/ofertas/': {
+      if (ofertasPendentes) await ofertasPendentes.promise;
       if (papel === 'ALUNO') {
         if (ofertaSimulada?.status !== 'PUBLICADA') return json({ resultados: [] });
         const elegiveis = progresso().disciplinas.filter(d => d.situacao === 'A_CURSAR' && d.requisitos_atendidos);
@@ -282,6 +285,10 @@ const servidor = createServer(async (req, res) => {
       if (!gravar) return json({ detail:'Rota inesperada' }, 404);
       const id = Number(gravar[2]);
       if (bloqueado && gravar[1] === 'disciplinas') return json({ situacao:'Oferta publicada' }, 409);
+      if (progressoPendente) {
+        const erro = await progressoPendente.promise;
+        if (erro) return json({ situacao: erro }, 400);
+      }
       historico[matrizAtiva][id] = { ...historico[matrizAtiva][id], ...corpo };
       return json(progresso());
     }
@@ -385,17 +392,18 @@ try {
         };
       })()`);
       assert.deepEqual(medidas.viewport, [width, height]);
-      assert.equal(medidas.painel, Math.min(420, width - 24));
-      assert.ok(medidas.padding <= 30);
-      assert.equal(medidas.simbolo, 40);
-      assert.equal(medidas.marca, 18);
-      assert.equal(medidas.gap, cadastro ? 10 : 12);
-      assert.deepEqual(medidas.campos, Array(cadastro ? 5 : 2).fill(46));
-      assert.deepEqual(medidas.botoes, Array(cadastro ? 1 : 2).fill(44));
+      const celular = width <= 560;
+      assert.equal(medidas.painel, celular ? width - 28 : 420);
+      assert.equal(medidas.padding, celular ? 20 : 34);
+      assert.equal(medidas.simbolo, 46);
+      assert.equal(medidas.marca, celular ? 22 : 26);
+      assert.equal(medidas.gap, cadastro ? (celular ? 14 : 17) : 16);
+      assert.deepEqual(medidas.campos, Array(cadastro ? 5 : 2).fill(50));
+      assert.deepEqual(medidas.botoes, Array(cadastro ? 1 : 2).fill(48));
       assert.ok(medidas.semCorteHorizontal);
       medicoes.push(`${width}x${height}=${medidas.painel}px`);
     }
-    console.log(`${cadastro ? 'Cadastro' : 'Login'}: painel ${medicoes.join(', ')}; campos e seletores 46px, botões 44px, símbolo 40px`);
+    console.log(`${cadastro ? 'Cadastro' : 'Login'}: painel ${medicoes.join(', ')}; campos e seletores 50px, botões 48px, símbolo 46px`);
   }
   async function aparenciaAcesso() {
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
@@ -609,12 +617,10 @@ try {
   assert.deepEqual(requisicoesAluno.slice(requisicoesAntesDasAbas), [{ metodo: 'GET', caminho: '/api/v1/ofertas/' }]);
   const requisicoesAntesPlanejar = requisicoesAluno.length;
   await clique('Planejar', navegacaoAluno);
-  await aguardar(`${g('#titulo-funcionalidade')}.textContent.trim() === 'Planejar'`);
-  const painelPendente = 'main section[aria-labelledby="titulo-funcionalidade"] .painel-trilha';
-  assert.match(await js(`${g(painelPendente)}.textContent`), /Esta funcionalidade está em desenvolvimento\./);
-  assert.equal(await js(`!!${g('.tela-planejamentos')}`), false);
+  await aguardar(`${g('.tela-planejamentos .planejamentos-estado h2')}.textContent.trim() === 'Nenhum planejamento criado'`);
   await aguardar(`${g('nav button[aria-current="page"]')}.textContent.trim() === 'Planejar'`);
-  assert.deepEqual(requisicoesAluno.slice(requisicoesAntesPlanejar), []);
+  assert.deepEqual(requisicoesAluno.slice(requisicoesAntesPlanejar).map(r => r.metodo + ' ' + r.caminho).sort(),
+    ['GET /api/v1/matrizes/', 'GET /api/v1/me/planejamentos/']);
   // A oferta contém itens liberados, um bloqueado e um de outra matriz.
   ofertaSimulada = { id_oferta: 99, id_curso: 1, semestre_letivo: '2027.1', status: 'PUBLICADA',
     data_publicacao: new Date().toISOString(), dia_publicacao: '2027-01-19', data_encerramento: new Date(Date.now() + 86400000).toISOString(), dia_encerramento: '2027-01-20', revisao: 'simulada',
@@ -624,19 +630,31 @@ try {
         encontros: [{ id_encontro: id + 300, dia_semana: 1, horario_inicio, horario_fim }] })) };
   bloqueado = true;
   await clique('Matrícula', navegacaoAluno);
-  await aguardar(`document.querySelectorAll('.matricula-disciplina-cartao').length === 2`);
-  assert.match(await js(`${g('.matricula-grade')}.textContent`), /Interação Humano-Computador/);
-  assert.doesNotMatch(await js(`${g('.matricula-grade')}.textContent`), /Banco de dados/);
-  assert.doesNotMatch(await js(`${g('.matricula-grade')}.textContent`), /Outra matriz/);
-  await cliqueReal('#matricula-turno');
-  await clique('Manhã', '.seletor-opcoes__opcao');
-  await aguardar(`document.querySelectorAll('.matricula-disciplina-cartao').length === 1 && ${g('.matricula-grade')}.textContent.includes('Algoritmos')`);
-  await cliqueReal('#matricula-turno');
-  await clique('Tarde', '.seletor-opcoes__opcao');
-  await aguardar(`document.querySelectorAll('.matricula-disciplina-cartao').length === 1 && ${g('.matricula-grade')}.textContent.includes('Interação Humano-Computador')`);
-  await cliqueReal('#matricula-turno');
-  await clique('Todos os turnos', '.seletor-opcoes__opcao');
-  await aguardar(`document.querySelectorAll('.matricula-disciplina-cartao').length === 2`);
+  await aguardar(`document.querySelectorAll('.matricula-disciplina').length === 2`);
+  assert.match(await js(`${g('.matricula-oferta__grade')}.textContent`), /Interação Humano-Computador/);
+  assert.doesNotMatch(await js(`${g('.matricula-oferta__grade')}.textContent`), /Banco de dados/);
+  assert.doesNotMatch(await js(`${g('.matricula-oferta__grade')}.textContent`), /Outra matriz/);
+  ofertasPendentes = Promise.withResolvers();
+  await js("window.dispatchEvent(new Event('focus'))");
+  await aguardar(g(`${seletorSobreposto}[aria-label="Atualizando oferta de matrícula…"]:modal`));
+  assert.equal(await js("document.querySelectorAll('.matricula-disciplina').length"), 2);
+  ofertasPendentes.resolve();
+  ofertasPendentes = undefined;
+  await aguardar(`!${g(seletorSobreposto)}`);
+  assert.match(await js(`${g('.matricula-periodo')}.textContent`), /Início.*19\/01\/2027.*Encerramento.*20\/01\/2027/);
+  async function selecionarTurno(turno) {
+    await js(`(() => {
+      const campo = ${g('#matricula-turno')};
+      campo.value = ${JSON.stringify(turno)};
+      campo.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+  }
+  await selecionarTurno('manha');
+  await aguardar(`document.querySelectorAll('.matricula-disciplina').length === 1 && ${g('.matricula-oferta__grade')}.textContent.includes('Algoritmos')`);
+  await selecionarTurno('tarde');
+  await aguardar(`document.querySelectorAll('.matricula-disciplina').length === 1 && ${g('.matricula-oferta__grade')}.textContent.includes('Interação Humano-Computador')`);
+  await selecionarTurno('todos');
+  await aguardar(`document.querySelectorAll('.matricula-disciplina').length === 2`);
   await clique('Fluxograma', navegacaoAluno);
   const tagLiberada = g('[data-disciplina-id="101"] .fluxo-ofertada');
   const cartaoLiberado = g('[data-disciplina-id="101"] .fluxo-cartao__interior');
@@ -679,7 +697,7 @@ try {
   await aguardar(`${g(detalhesProgresso)}.getAttribute('aria-hidden') === 'false'`);
   await pressionarTecla('Escape', 27);
   await aguardar(`${g(detalhesProgresso)}.getAttribute('aria-hidden') === 'true'`);
-  console.log('Quatro abas, Matrícula ativa sem oferta, Planejar pendente sem consultas e nome informativo');
+  console.log('Quatro abas, Matrícula ativa sem oferta, Planejar com lista vazia e nome informativo');
 
   await selecionarMatriz();
   await clique('Cancelar', 'dialog button');
@@ -748,21 +766,42 @@ try {
   await js(`${g('[data-disciplina-id="101"]')}.click()`);
   await aguardar(g('dialog[open] .fluxo-detalhes'));
   assert.ok(await js(`${g('.fluxo-detalhes__meta')}.textContent.includes('0 h')`));
+  progressoPendente = Promise.withResolvers();
   await js(`${g('dialog input[type=radio]')}.click()`);
-  await aguardar(`document.querySelector('dialog input[type=radio]').checked`);
-  await clique('Fechar detalhes', 'dialog button');
+  await aguardar(`${g('dialog input[type=radio]')}.checked && ${g(`${seletorSobreposto}[aria-label="Salvando situação da disciplina…"]:modal`)}`);
+  progressoPendente.resolve('Há dependências.');
+  await aguardar(`${g('dialog [role=alert]')}.textContent.includes('Há dependências.')`);
+  progressoPendente = undefined;
+  assert.equal(await js("Array.from(document.querySelectorAll('dialog input[type=radio]')).findIndex(radio => radio.checked)"), 2);
+  progressoPendente = Promise.withResolvers();
+  const antesDeAlterar = requisicoesAluno.length;
+  await js(`${g('dialog input[type=radio]')}.click()`);
+  await aguardar(g(`${seletorSobreposto}[aria-label="Salvando situação da disciplina…"]:modal`));
+  assert.ok(await js(`${g('dialog input[type=radio]')}.checked && ${g('dialog input[type=radio]')}.matches(':disabled')`));
+  assert.equal(await js(`${g('[data-disciplina-id="102"]')}.dataset.estado`), 'bloqueada');
+  progressoPendente.resolve();
+  progressoPendente = undefined;
   await aguardar(`${g('[data-disciplina-id="102"]')}.dataset.estado === 'liberada'`);
+  assert.deepEqual(requisicoesAluno.slice(antesDeAlterar), [{ metodo: 'PATCH', caminho: '/api/v1/me/progresso/disciplinas/101/' }]);
+  await aguardar(`!${g(seletorSobreposto)}`);
+  await clique('Fechar detalhes', 'dialog button');
+  await aguardar(`!${g('dialog[open]')}`);
   const optativa = 'input[aria-label="Selecionar optativa Robótica"]';
-  assert.equal(await js(`${g('.fluxo-optativas__resumo')}.getAttribute('aria-label')`), '0 optativas escolhidas de 1 necessárias');
+  assert.equal(await js(`${g('.fluxo-optativas__contagem strong')}.textContent`), '0');
   assert.equal(await js(`${g('.fluxo-optativas__barra i')}.style.width`), '0%');
-  assert.equal(await js(`getComputedStyle(${g('.fluxo-optativa')}).minHeight`), '150px');
-  await js(`${g(optativa)}.closest("label").querySelector(".fluxo-cartao__nome").click()`);
+  progressoPendente = Promise.withResolvers();
+  await js(`${g(optativa)}.closest("label").querySelector(".fluxo-optativa__nome").click()`);
+  await aguardar(`${g(optativa)}.checked && ${g(optativa)}.disabled && ${g(`${seletorSobreposto}[aria-label="Salvando seleção de optativa…"]:modal`)}`);
+  assert.equal(await js(`${g('.fluxo-optativas__barra i')}.style.width`), '0%');
+  progressoPendente.resolve();
+  progressoPendente = undefined;
   await aguardar(g('[data-disciplina-id="104"]'));
   await aguardar(`${g('.fluxo-optativas__barra i')}.style.width === '100%'`);
-  assert.equal(await js(`${g('.fluxo-optativas__resumo')}.getAttribute('aria-label')`), '1 optativas escolhidas de 1 necessárias');
+  assert.equal(await js(`${g('.fluxo-optativas__contagem strong')}.textContent`), '1');
+  await aguardar(`!${g(seletorSobreposto)}`);
   bloqueado = true;
   await js(`window.dispatchEvent(new Event('focus'))`);
-  await aguardar(`${g('.fluxo-aviso')}.textContent.includes('bloqueada')`);
+  await aguardar(`${g('.fluxo-aviso')}.textContent.includes('alteração de situação fica indisponível')`);
   await aguardar(`!${g(optativa)}.disabled`);
   await js(`${g(optativa)}.click()`);
   await aguardar(`!${g('[data-disciplina-id="104"]')}`);
@@ -791,7 +830,8 @@ try {
   await aguardar(g('[data-disciplina-id="111"]'));
   assert.equal(await js(`!!${g('[data-disciplina-id="101"]')}`), false);
   assert.deepEqual(requisicoesAluno.filter(({ metodo, caminho }) =>
-    caminho.startsWith('/api/v1/me/planejamentos/') || (metodo === 'PATCH' && caminho === '/api/v1/me/')), []);
+    caminho.startsWith('/api/v1/me/planejamentos/') || (metodo === 'PATCH' && caminho === '/api/v1/me/')),
+  [{ metodo: 'GET', caminho: '/api/v1/me/planejamentos/' }]);
   console.log('390 px com rolagem interna, confirmação de matriz e atualização do fluxograma');
 
   await clique('Sair da conta');
@@ -800,7 +840,7 @@ try {
   await aguardar(`${g('#coord-titulo')}.textContent === 'Matrizes'`);
   assert.equal(await js(`!!${g('.cabecalho-trilha__navegacao')}`), false);
   await aguardar(`${g('.cabecalho-trilha')}.textContent.includes('Ciência da Computação')`);
-  await aguardar(`! ${g('.coord-criar')}.disabled`);
+  await aguardar(`! ${g('.coord-acao-primaria')}.disabled`);
   const abrirMatriz = titulo => `Array.from(document.querySelectorAll('.coord-abrir-matriz'))
     .find(botao => botao.querySelector('strong').textContent === ${JSON.stringify(titulo)}).click()`;
   const voltarMatrizes = () => clique('Voltar', 'button[aria-label="Voltar às matrizes"]');
@@ -862,13 +902,21 @@ try {
   await aguardar(`${g('.coord-dados-matriz')}.textContent.includes('Meta de optativas')`);
   assert.ok(await js(`${g('#matriz-titulo')}?.readOnly && ${g('#matriz-ano')}?.readOnly && ${g('#matriz-meta')}?.readOnly`));
   await voltarMatrizes();
-  await aguardar(`! ${g('.coord-criar')}.disabled`);
+  await aguardar(`! ${g('.coord-acao-primaria')}.disabled`);
   console.log('Grupos ordenados, vigência permitida e impedida, exclusão, arquivamento e dados de matriz para consulta');
 
   await clique('Ofertas de matrícula');
-  await aguardar(`${g('#titulo-ofertas')}.textContent === 'Ofertas' && ${g('.oferta-vazio')}`);
+  await aguardar(`${g('#titulo-ofertas')}.textContent === 'Ofertas de matrícula' && ${g('.oferta-vazio')}`);
+  ofertasPendentes = Promise.withResolvers();
+  await js("window.dispatchEvent(new Event('focus'))");
+  await aguardar(`${g('.ofertas-tela .oferta-ajuda[role=status]')}.textContent.includes('Atualizando')`);
+  assert.equal(await js(`!!${g(seletorSobreposto)}`), false);
+  assert.ok(await js(`${g('.oferta-cabecalho button')}.disabled`));
+  ofertasPendentes.resolve();
+  ofertasPendentes = undefined;
+  await aguardar(`!${g('.oferta-cabecalho button')}.disabled`);
   await voltarMatrizes();
-  await aguardar(`! ${g('.coord-criar')}.disabled`);
+  await aguardar(`! ${g('.coord-acao-primaria')}.disabled`);
   await clique('+ Nova matriz');
   await aguardar(g('#coord-matriz-origem'));
   assert.deepEqual(leiturasModelo, []);
@@ -962,11 +1010,11 @@ try {
   }]);
   assert.deepEqual(leiturasModelo, [10, 11, 10]);
   await aguardar(`${g('.coord-atualizando')} && ${g(grupoRascunhos)}.textContent.includes('Cópia seletiva')`);
-  await aguardar(`${g('[role=alert]')} && ${g('.coord-criar')}.disabled`);
+  await aguardar(`${g('[role=alert]')} && ${g('.coord-acao-primaria')}.disabled`);
   assert.ok(await js(`${g(grupoRascunhos)}.textContent.includes('Cópia seletiva')`));
   assert.equal(await js(`${g('.coord-ofertas')}.disabled`), false);
   await clique('Tentar novamente');
-  await aguardar(`! ${g('.coord-criar')}.disabled`);
+  await aguardar(`! ${g('.coord-acao-primaria')}.disabled`);
   await js(abrirMatriz('Cópia seletiva'));
   await aguardar(`${g('#coord-titulo')}.textContent === 'Cópia seletiva' && ${g('.coord-disciplinas')}`);
   await voltarMatrizes();
@@ -988,7 +1036,7 @@ try {
   perderResposta = false;
   console.log('US-04 a 390 px: consulta sob demanda, troca de origem, pré-requisitos, abertura do rascunho e recuperação sem reenviar');
 
-  await aguardar(`! ${g('.coord-criar')}.disabled`);
+  await aguardar(`! ${g('.coord-acao-primaria')}.disabled`);
   await clique('+ Nova matriz');
   await preencherMatriz('Rascunho recusado');
   await preencherCampo('#matriz-ano', '0');
@@ -1016,7 +1064,7 @@ try {
   await aguardar(`${g(grupoRascunhos)}.textContent.includes('Rascunho vazio confirmado')`);
   assert.deepEqual(criacoes[2], { titulo: 'Rascunho vazio confirmado', ano: 2029, qtd_optativas_necessarias: 3 });
   assert.match(await js(`${g(seletorNotificacao)}.textContent`), /Matriz criada/);
-  await aguardar(`! ${g('.coord-criar')}.disabled`);
+  await aguardar(`! ${g('.coord-acao-primaria')}.disabled`);
 
   detalheEditavel = detalheModelo(modelos.find(matriz => matriz.id_matriz === 11));
   const motivoProtecao = 'Este item possui vínculos de planejamento ou progresso acadêmico.';
@@ -1041,6 +1089,10 @@ try {
   await aguardar(g('dialog[open] #disc-creditos'));
   assert.ok(await js(`${g('#disc-codigo')}.readOnly && ${g('#disc-nome')}.readOnly && ${g('dialog textarea')}.readOnly`));
   assert.match(await js(`${g('dialog textarea')}.value`), /Ementa protegida/);
+  assert.ok(await js(`['#disc-codigo', '#disc-nome', '#disc-ementa'].every(seletor => {
+    const descricao = document.querySelector(seletor).getAttribute('aria-describedby');
+    return document.getElementById(descricao)?.getAttribute('role') === 'tooltip';
+  })`));
   await js(`${g('#disc-creditos')}.value = '6'`);
   await clique('Salvar disciplina', 'dialog button');
   await aguardar(`! ${g('dialog[open]')}`);
@@ -1091,8 +1143,8 @@ try {
   await preencherCampo('#busca-disciplinas', '');
   await clique('+ Adicionar disciplina');
   await aguardar(g('#disc-codigo'));
-  assert.deepEqual(await js(`Array.from(document.querySelectorAll('.coord-campos-disciplina > :is(.campo-flutuante,.seletor-opcoes,.coord-ementa)')).map(el=>el.querySelector('input, summary, textarea')?.id || 'ementa')`),
-    ['disc-codigo','disc-nome','disc-tipo','disc-semestre','disc-creditos','disc-horas','disc-min-creditos','ementa']);
+  assert.deepEqual(await js(`Array.from(document.querySelectorAll('.coord-campos-disciplina :is(input[id],summary[id],textarea[id])'), campo => campo.id)`),
+    ['disc-codigo','disc-nome','disc-tipo','disc-semestre','disc-creditos','disc-horas','disc-min-creditos','disc-ementa']);
   assert.ok(await js(`(() => {const el=${g('.coord-campos-disciplina')};return el.scrollWidth <= el.clientWidth+1})()`));
   assert.ok(await js(`!${g('#disc-nome')}.readOnly && !${g('dialog textarea')}.readOnly`));
   await preencherCampo('#disc-nome', 'Nome digitado antes do código');
@@ -1147,7 +1199,7 @@ try {
   await aguardar(`!${g(seletorNotificacao)}`);
   console.log('Alterações não salvas por Escape e Cancelar, preservação na revalidação e notificações repetidas após sucesso');
 
-  await aguardar(`! ${g('.coord-criar')}.disabled`);
+  await aguardar(`! ${g('.coord-acao-primaria')}.disabled`);
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
   const listaDesktop = await cdp('Page.captureScreenshot', { format: 'png' });
   await writeFile(join(diretorio, 'gestao-1366.png'), Buffer.from(listaDesktop.data, 'base64'));

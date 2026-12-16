@@ -39,7 +39,9 @@ def dia_final(limite):
 
 def _ofertas(curso):
     encontros = Encontro.objects.order_by('dia_semana', 'horario_inicio', 'horario_fim', 'pk')
-    itens = ItemOferta.objects.select_related('id_disciplina').order_by('id_disciplina__codigo', 'pk').prefetch_related(
+    itens = ItemOferta.objects.select_related('id_disciplina').defer('id_disciplina__ementa').order_by(
+        'id_disciplina__codigo', 'pk',
+    ).prefetch_related(
         Prefetch('encontro_set', queryset=encontros, to_attr='encontros_consulta'),
     )
     return Oferta.objects.filter(id_curso_id=curso).order_by('-criada_em', '-pk').prefetch_related(
@@ -93,10 +95,8 @@ def _academico(usuario):
     from apps.progresso.servicos import VisaoProgresso
     aluno = get_object_or_404(Aluno.objects.select_related('id_matriz_ativa'), pk=usuario.pk,
                              id_matriz_ativa__id_curso_id=usuario.id_curso_id)
-    visao = VisaoProgresso(aluno, aluno.id_matriz_ativa, True).representar()
-    return aluno.id_matriz_ativa_id, {d['id_disciplina']: {k: d[k] for k in (
-        'id_item_matriz', 'situacao', 'requisitos_atendidos', 'tipo', 'semestre', 'creditos',
-    )} for d in visao['disciplinas']}
+    visao = VisaoProgresso(aluno, aluno.id_matriz_ativa, True, para_matricula=True)
+    return aluno.id_matriz_ativa_id, visao.dados_matricula()
 
 
 @transaction.atomic
@@ -132,27 +132,28 @@ def catalogo(usuario):
     bloquear_curso(curso)
     matrizes = list(Matriz.objects.filter(id_curso_id=curso, status='VIGENTE').order_by('-ano', 'titulo').values(
         'id_matriz', 'titulo', 'status', 'ano'))
-    vinculos = {}
+    disciplinas = {}
     associacoes = MatrizDisciplina.objects.filter(
         id_matriz__id_curso_id=curso, id_matriz__status='VIGENTE',
         id_disciplina__id_curso_id=curso,
-    ).order_by('id_matriz__titulo', 'id_matriz_id').values_list(
-        'id_disciplina_id', 'id_matriz_id', 'id_matriz__titulo', 'tipo',
+    ).order_by(
+        'id_disciplina__codigo', 'id_disciplina_id', 'id_matriz__titulo', 'id_matriz_id',
+    ).values_list(
+        'id_disciplina_id', 'id_disciplina__codigo', 'id_disciplina__nome',
+        'id_matriz_id', 'id_matriz__titulo', 'tipo',
     )
-    for disciplina, matriz, titulo, tipo in associacoes:
-        vinculos.setdefault(disciplina, []).append({
+    for id_disciplina, codigo, nome, matriz, titulo, tipo in associacoes:
+        disciplina = disciplinas.setdefault(id_disciplina, {
+            'id_disciplina': id_disciplina, 'codigo': codigo, 'nome': nome,
+            'ids_matrizes': [], 'matrizes_vigentes': [],
+        })
+        disciplina['ids_matrizes'].append(matriz)
+        disciplina['matrizes_vigentes'].append({
             'id_matriz': matriz,
             'titulo': titulo,
             'tipo': tipo,
         })
-    disciplinas = list(Disciplina.objects.filter(
-        id_curso_id=curso, pk__in=vinculos.keys(),
-    ).order_by('codigo', 'pk').values('id_disciplina', 'codigo', 'nome'))
-    for d in disciplinas:
-        associacoes_matriz = vinculos[d['id_disciplina']]
-        d['ids_matrizes'] = [item['id_matriz'] for item in associacoes_matriz]
-        d['matrizes_vigentes'] = associacoes_matriz
-    return {'matrizes': matrizes, 'disciplinas': disciplinas}
+    return {'matrizes': matrizes, 'disciplinas': list(disciplinas.values())}
 
 
 def _obter(usuario, id_oferta):
@@ -191,7 +192,7 @@ def _validar_itens(curso, itens):
         raise ValidationError({'disciplinas': 'Selecione somente disciplinas do seu curso.'})
     vinculadas_vigentes = set(MatrizDisciplina.objects.filter(
         id_disciplina_id__in=ids, id_matriz__id_curso_id=curso, id_matriz__status='VIGENTE',
-    ).values_list('id_disciplina_id', flat=True))
+    ).values_list('id_disciplina_id', flat=True).distinct())
     if vinculadas_vigentes != set(ids):
         raise ValidationError({'disciplinas': 'Só é permitido ofertar disciplinas vinculadas a pelo menos uma matriz vigente do curso.'})
     for i in itens:
@@ -225,24 +226,39 @@ def _ativar_se_iniciada(o, agora):
         o.status = 'PUBLICADA'
 
 
-def _sincronizar_encontros(item, dados):
-    # Preserva os IDs de encontros inalterados. Sem recriar toda a oferta.
-    existentes = {(e.dia_semana, e.horario_inicio, e.horario_fim): e for e in Encontro.objects.filter(id_item_oferta=item)}
-    manter = {(e['dia_semana'], e['horario_inicio'], e['horario_fim']) for e in dados}
-    Encontro.objects.filter(id_item_oferta=item, pk__in=[e.pk for k, e in existentes.items() if k not in manter]).delete()
-    Encontro.objects.bulk_create([Encontro(id_item_oferta=item, **e) for e in dados
-                                 if (e['dia_semana'], e['horario_inicio'], e['horario_fim']) not in existentes])
+def _sincronizar_encontros(dados_por_item):
+    existentes = {
+        (item, dia, inicio, fim): pk
+        for pk, item, dia, inicio, fim in Encontro.objects.filter(
+            id_item_oferta_id__in=dados_por_item,
+        ).values_list('pk', 'id_item_oferta_id', 'dia_semana', 'horario_inicio', 'horario_fim')
+    }
+    desejados = {
+        (item, dados['dia_semana'], dados['horario_inicio'], dados['horario_fim']): dados
+        for item, encontros in dados_por_item.items() for dados in encontros
+    }
+    Encontro.objects.filter(pk__in=[pk for chave, pk in existentes.items() if chave not in desejados]).delete()
+    Encontro.objects.bulk_create([
+        Encontro(id_item_oferta_id=chave[0], **dados)
+        for chave, dados in desejados.items() if chave not in existentes
+    ])
 
 
 def _sincronizar_itens(o, dados):
     _validar_itens(o.id_curso_id, dados)
-    ids = {i['id_disciplina'] for i in dados}
-    existentes = {i.id_disciplina_id: i for i in ItemOferta.objects.filter(id_oferta=o)}
-    ItemOferta.objects.filter(id_oferta=o).exclude(id_disciplina_id__in=ids).delete()
-    for i in dados:
-        id_disciplina = i['id_disciplina']
-        item = existentes.get(id_disciplina) or ItemOferta.objects.create(id_oferta=o, id_disciplina_id=id_disciplina)
-        _sincronizar_encontros(item, i.get('encontros', []))
+    desejados = {i['id_disciplina']: i.get('encontros', []) for i in dados}
+    existentes = dict(ItemOferta.objects.filter(id_oferta=o).values_list('id_disciplina_id', 'pk'))
+    ItemOferta.objects.filter(pk__in=[
+        pk for disciplina, pk in existentes.items() if disciplina not in desejados
+    ]).delete()
+    novos = ItemOferta.objects.bulk_create([
+        ItemOferta(id_oferta=o, id_disciplina_id=disciplina)
+        for disciplina in desejados if disciplina not in existentes
+    ])
+    existentes.update((item.id_disciplina_id, item.pk) for item in novos)
+    _sincronizar_encontros({
+        existentes[disciplina]: encontros for disciplina, encontros in desejados.items()
+    })
 
 
 @transaction.atomic
@@ -319,7 +335,9 @@ def incluir_disciplina(usuario, id_oferta, dados):
     if ItemOferta.objects.filter(id_oferta=o, id_disciplina_id=dados['id_disciplina']).exists():
         raise ConflitoOferta('Esta disciplina já faz parte da oferta.')
     item = ItemOferta.objects.create(id_oferta=o, id_disciplina_id=dados['id_disciplina'])
-    _sincronizar_encontros(item, dados.get('encontros', []))
+    Encontro.objects.bulk_create([
+        Encontro(id_item_oferta=item, **encontro) for encontro in dados.get('encontros', [])
+    ])
     _validar_confirmada(o, agora)
     return next(i for i in _detalhe(o.id_curso_id, o.pk)['disciplinas'] if i['id_item_oferta'] == item.pk)
 

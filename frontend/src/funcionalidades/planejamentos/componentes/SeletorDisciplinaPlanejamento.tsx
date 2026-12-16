@@ -25,6 +25,7 @@ import type {
   DetalhePlanejamentoApi,
   SemestrePlanejamentoApi,
 } from '../tipos';
+import { IndicadorOperacaoPlanejamento } from './IndicadorOperacaoPlanejamento';
 
 
 type FiltroDisciplina =
@@ -48,6 +49,7 @@ interface PropriedadesSeletorDisciplina {
   catalogo: MatrizDisciplinaApi[];
   semestre: SemestrePlanejamentoApi;
   ocupado: boolean;
+  mensagemOperacao: string;
   erro: string;
   aoAdicionar: (disciplina: MatrizDisciplinaApi) => void;
   aoFechar: () => void;
@@ -69,6 +71,7 @@ export function SeletorDisciplinaPlanejamento({
   catalogo,
   semestre,
   ocupado,
+  mensagemOperacao,
   erro,
   aoAdicionar,
   aoFechar,
@@ -152,6 +155,19 @@ export function SeletorDisciplinaPlanejamento({
       <div className="catalogo-planejamento">
 
         <div className="catalogo-planejamento__controles">
+          <div className="catalogo-planejamento__destino">
+            <span className="catalogo-planejamento__destino-icone" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none"
+                stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="5" width="18" height="16" rx="3" />
+                <path d="M7 3v4m10-4v4M3 10h18m-9 3v5m-2.5-2.5h5" />
+              </svg>
+            </span>
+            <div>
+              <span>Adicionar ao</span>{' '}
+              <strong>{semestre.nome}</strong>
+            </div>
+          </div>
           <div className="catalogo-planejamento__ferramentas">
             <div className="catalogo-planejamento__busca">
 
@@ -230,30 +246,11 @@ export function SeletorDisciplinaPlanejamento({
 
           </div>
 
-          <p className="catalogo-planejamento__destino">
-            Adicionar ao{' '}
-
-            <strong>
-              {semestre.nome}
-            </strong>
-          </p>
         </div>
 
-        {Boolean(erro || ocupado) && (
+        {erro && (
           <div className="catalogo-planejamento__retorno">
             <AvisoAcesso mensagem={erro} />
-
-
-            {ocupado && (
-
-              <p
-                className="editor-planejamento__operacao"
-                role="status"
-              >
-                Adicionando disciplina...
-              </p>
-
-            )}
           </div>
         )}
 
@@ -274,7 +271,7 @@ export function SeletorDisciplinaPlanejamento({
               <article
                 key={disciplina.id_item_matriz}
                 className={
-                  'disciplina-planejada' +
+                  'disciplina-planejada catalogo-planejamento__disciplina' +
                   (optativa
                     ? ' disciplina-planejada--optativa'
                     : '')
@@ -315,9 +312,11 @@ export function SeletorDisciplinaPlanejamento({
 
                 </div>
 
-                <span className="catalogo-planejamento__semestre">
-                  {disciplina.semestre}º semestre curricular
-                </span>
+                {disciplina.semestre > 0 && (
+                  <span className="catalogo-planejamento__semestre">
+                    {disciplina.semestre}º semestre na matriz
+                  </span>
+                )}
 
                 <Botao
                   variante="secundario"
@@ -365,8 +364,9 @@ export function SeletorDisciplinaPlanejamento({
         </div>
 
         <div className="dialogo-trilha__acoes">
+          <IndicadorOperacaoPlanejamento mensagem={mensagemOperacao} />
           <Botao variante="secundario" onClick={aoFechar} disabled={ocupado}>
-            Cancelar
+            Fechar
           </Botao>
         </div>
 

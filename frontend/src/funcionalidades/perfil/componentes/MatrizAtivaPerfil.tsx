@@ -62,8 +62,7 @@ function DialogoTrocaMatriz({ matriz, estado, aoFechar }: {
         )}
         {estado.visao?.bloqueado_por_oferta && <p role="note">A troca está bloqueada enquanto houver oferta publicada no curso.</p>}
         <FeedbackProgresso mensagem={estado.erroConsulta || estado.erroEscrita}
-          recuperar={estado.requerConsulta || !!estado.erroConsulta} consultando={estado.consultando}
-          atualizando={estado.atualizando} />
+          recuperar={estado.requerConsulta || !!estado.erroConsulta} consultando={estado.consultando} />
         <div className="dialogo-trilha__acoes">
           <Botao variante="secundario" autoFocus disabled={estado.escrevendo} onClick={aoFechar}>Cancelar</Botao>
           <Botao disabled={!nova || estado.indisponivel || estado.visao?.bloqueado_por_oferta}
@@ -108,8 +107,7 @@ export function MatrizAtivaPerfil({ estado }: { estado: EstadoProgresso }) {
           </div>
         )}
         {!editando && <FeedbackProgresso mensagem={matriz ? estado.erroConsulta || estado.erroEscrita : ''}
-          recuperar={estado.requerConsulta || !!estado.erroConsulta} consultando={estado.consultando}
-          atualizando={estado.atualizando} />}
+          recuperar={estado.requerConsulta || !!estado.erroConsulta} consultando={estado.consultando} />}
       </dd>
       {editando && <DialogoTrocaMatriz matriz={matriz} estado={estado} aoFechar={() => definirMatrizEmEdicao(null)} />}
     </div>

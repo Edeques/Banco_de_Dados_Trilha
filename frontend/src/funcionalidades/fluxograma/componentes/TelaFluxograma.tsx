@@ -1,12 +1,13 @@
+import '../../../styles/fluxograma.css';
 import { CarregamentoSobreposto } from '../../../componentes/CarregamentoSobreposto';
-import { CirculosCarregamento } from '../../../componentes/CirculosCarregamento';
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Botao } from '../../../componentes/Botao';
+import { useCarregamentoDemorado } from '../../../infraestrutura/useCarregamentoDemorado';
 import type { DisciplinaFluxo } from '../../progresso/modelo/tipos';
 import { limparErroEscrita, selecionarOptativa } from '../../progresso/servicos/repositorioProgresso';
 import { useProgresso } from '../../progresso/servicos/useProgresso';
 import { FeedbackProgresso } from '../../progresso/componentes/FeedbackProgresso';
-import { desenharLigacao, indexarDependencias, obterCaminho, type ModoDependencias } from '../servicos/dependencias';
+import { desenharLigacoes, indexarDependencias, obterCaminho, type ModoDependencias } from '../servicos/dependencias';
 import { CartaoDisciplina, estadoVisual } from './CartaoDisciplina';
 import { EscolhaOptativas } from './EscolhaOptativas';
 import { PainelDetalhesDisciplina } from './PainelDetalhesDisciplina';
@@ -14,11 +15,13 @@ import { PainelDetalhesDisciplina } from './PainelDetalhesDisciplina';
 const MODOS: [ModoDependencias, string][] = [
   ['completo', 'Caminho completo'], ['anteriores', 'Pré-requisitos'], ['posteriores', 'Disciplinas posteriores'],
 ];
-type Linha = ReturnType<typeof desenharLigacao> & { chave: string };
+type Linha = ReturnType<typeof desenharLigacoes>[number];
 
 export function TelaFluxograma() {
   const estado = useProgresso();
-  const { visao } = estado;
+  const { visao, pendente } = estado;
+  const atualizacaoDemorada = useCarregamentoDemorado(estado.atualizando);
+  const carregando = estado.escrevendo || (estado.consultando && (!estado.atualizando || atualizacaoDemorada));
   const [foco, definirFoco] = useState<number | null>(null);
   const [detalhes, definirDetalhes] = useState(false);
   const [modo, definirModo] = useState<ModoDependencias>('completo');
@@ -63,18 +66,22 @@ export function TelaFluxograma() {
   useLayoutEffect(() => {
     const elemento = panorama.current;
     const relacoes = caminho?.relacoes;
-    if (!elemento || !relacoes?.length) {
-      definirLinhas([]);
+    if (!elemento || !caminho || !relacoes?.length) {
+      definirLinhas(atuais => atuais.length ? [] : atuais);
       return;
     }
 
+    // Uma rota pode atravessar cartões atenuados. Medir só os que estão em foco ou ligados.
+    const cartoes = elemento.querySelectorAll<HTMLElement>('[data-disciplina-id]');
+    const alvos = new Set([...cartoes].filter(cartao =>
+      caminho.ids.has(Number(cartao.dataset.disciplinaId)),
+    ));
     function medir() {
       if (!elemento) return;
       const area = elemento.getBoundingClientRect();
       const escala = zoom / 100;
       const limites = new Map<number, { esquerda: number; direita: number; topo: number; altura: number }>();
-      let topo = Infinity;
-      for (const cartao of elemento.querySelectorAll<HTMLElement>('[data-disciplina-id]')) {
+      for (const cartao of alvos) {
         const retangulo = cartao.getBoundingClientRect();
         const caixa = {
           esquerda: (retangulo.left - area.left) / escala,
@@ -83,33 +90,42 @@ export function TelaFluxograma() {
           altura: retangulo.height / escala,
         };
         limites.set(Number(cartao.dataset.disciplinaId), caixa);
-        topo = Math.min(topo, caixa.topo);
       }
       const corredor = Number.parseFloat(getComputedStyle(elemento).getPropertyValue('--fluxo-corredor'));
-      definirLinhas(relacoes?.flatMap(({ origem, destino }, indice) => {
-        const a = limites.get(origem);
-        const b = limites.get(destino);
-        return a && b ? [{ chave: `${origem}-${destino}`, ...desenharLigacao(a, b, topo, indice, corredor) }] : [];
-      }) ?? []);
+      const novas = desenharLigacoes(relacoes ?? [], limites, corredor);
+      definirLinhas(atuais => {
+        const iguais = atuais.length === novas.length && atuais.every((linha, indice) =>
+          linha.chave === novas[indice]?.chave && linha.caminho === novas[indice]?.caminho,
+        );
+        return iguais ? atuais : novas;
+      });
     }
 
-    const quadro = requestAnimationFrame(medir);
-    const observador = new ResizeObserver(medir);
+    let quadro: number | undefined;
+    function agendarMedicao() {
+      if (quadro !== undefined) return;
+      quadro = requestAnimationFrame(() => {
+        quadro = undefined;
+        medir();
+      });
+    }
+    agendarMedicao();
+    const observador = new ResizeObserver(agendarMedicao);
     observador.observe(elemento);
-    elemento.querySelectorAll('[data-disciplina-id]').forEach(cartao => observador.observe(cartao));
+    cartoes.forEach(cartao => observador.observe(cartao));
     // O hover do protótipo desloca o cartão em 2 px. Recalcular ao fim
     // da transição evita manter uma seta na posição transitória do cartão.
     function aoTerminarTransicao(evento: TransitionEvent) {
       if (evento.propertyName === 'transform' && evento.target instanceof HTMLElement
-        && evento.target.matches('[data-disciplina-id]')) medir();
+        && alvos.has(evento.target)) agendarMedicao();
     }
     elemento.addEventListener('transitionend', aoTerminarTransicao);
-    window.addEventListener('resize', medir);
+    window.addEventListener('resize', agendarMedicao);
     return () => {
-      cancelAnimationFrame(quadro);
+      if (quadro !== undefined) cancelAnimationFrame(quadro);
       observador.disconnect();
       elemento.removeEventListener('transitionend', aoTerminarTransicao);
-      window.removeEventListener('resize', medir);
+      window.removeEventListener('resize', agendarMedicao);
     };
   }, [caminho, zoom, telaCheia]);
 
@@ -127,25 +143,17 @@ export function TelaFluxograma() {
   }, [temVisao]);
 
   useEffect(() => {
-    function clicarFora(evento: PointerEvent) {
-      if (detalhes || !(evento.target instanceof Element) ||
-          evento.target.closest('[data-disciplina-id], .fluxo-modos, .fluxo-acoes')) return;
-      definirFoco(null);
-      definirModo('completo');
-    }
     function usarEscape(evento: KeyboardEvent) {
-      if (evento.key !== 'Escape' || detalhes) return;
+      if (evento.key !== 'Escape' || detalhes || carregando) return;
       if (telaCheia && !document.fullscreenElement) definirTelaCheia(false);
       definirFoco(null);
       definirModo('completo');
     }
-    document.addEventListener('pointerdown', clicarFora);
     document.addEventListener('keydown', usarEscape);
     return () => {
-      document.removeEventListener('pointerdown', clicarFora);
       document.removeEventListener('keydown', usarEscape);
     };
-  }, [detalhes, telaCheia]);
+  }, [carregando, detalhes, telaCheia]);
 
   async function alternarTelaCheia() {
     const elemento = painel.current;
@@ -175,15 +183,15 @@ export function TelaFluxograma() {
     }
   }
 
-  function selecionarCartao(id: number) {
+  const selecionarCartao = useCallback((id: number, ativo: boolean) => {
     limparErroEscrita();
     definirAcaoOptativa(false);
-    if (foco === id) {
+    if (ativo) {
       definirDetalhes(true);
     } else {
       definirFoco(id);
     }
-  }
+  }, []);
 
   function fecharDetalhes() {
     definirDetalhes(false);
@@ -196,7 +204,6 @@ export function TelaFluxograma() {
     <section className="fluxograma-aluno" data-escrevendo={estado.escrevendo || undefined} aria-labelledby="titulo-fluxograma">
       <header className="fluxograma-aluno__titulo">
         <h1 className="titulo-pagina" id="titulo-fluxograma">Fluxograma curricular</h1>
-        {estado.atualizando && !detalhes && <small role="status"><CirculosCarregamento localizado /> Atualizando progresso…</small>}
       </header>
       {!visao ? (
         estado.erroConsulta ? <FeedbackProgresso mensagem={estado.erroConsulta} recuperar consultando={estado.consultando} />
@@ -205,8 +212,9 @@ export function TelaFluxograma() {
         <>
           <section ref={painel} className="fluxo-painel" data-tela-cheia={telaCheia} aria-label="Fluxograma por semestre">
             {visao.bloqueado_por_oferta && (
-              <div className="fluxo-aviso" role="note">
-                Há uma oferta publicada neste curso. A alteração manual de situação está bloqueada.
+              <div className="fluxo-aviso fluxo-aviso--oferta" role="note">
+                <span className="fluxo-aviso__icone" aria-hidden="true">i</span>
+                <div><strong>Oferta de matrícula publicada</strong><p>A alteração de situação fica indisponível durante a oferta.</p></div>
               </div>
             )}
             {!detalhes && !acaoOptativa && <FeedbackProgresso mensagem={estado.erroConsulta || estado.erroEscrita}
@@ -217,6 +225,7 @@ export function TelaFluxograma() {
                 <li data-estado="cursando"><i aria-hidden="true" />Cursando</li>
                 <li data-estado="liberada"><i aria-hidden="true" />Liberada para cursar</li>
                 <li data-estado="bloqueada"><i aria-hidden="true" />Bloqueada por requisitos</li>
+                {visao.bloqueado_por_oferta && <li data-estado="ofertada"><i aria-hidden="true" />Ofertada e liberada</li>}
               </ul>
               <div className="fluxo-acoes">
                 <label className="fluxo-zoom">
@@ -240,7 +249,9 @@ export function TelaFluxograma() {
                 <div>
                   <strong>{disciplinaFoco?.nome ?? 'Explore as dependências'}</strong>
                   {disciplinaFoco ? (
-                    <span className="fluxo-foco__instrucao">Clique novamente na disciplina para indicar situação</span>
+                    <span className="fluxo-foco__instrucao">{visao.bloqueado_por_oferta
+                      ? 'Clique novamente na disciplina para ver os detalhes'
+                      : 'Clique novamente na disciplina para indicar situação'}</span>
                   ) : <span>Selecione uma disciplina para destacar o caminho.</span>}
                 </div>
               </div>
@@ -255,7 +266,12 @@ export function TelaFluxograma() {
 
             <div className="fluxo-rolagem" role="region" tabIndex={0} aria-label="Disciplinas por semestre. Role para ver todas as colunas.">
               {semestres.length === 0 ? <p className="fluxo-vazio">Nenhuma disciplina disponível nesta matriz.</p> : (
-                <div className="fluxo-panorama" ref={panorama} style={{ zoom: `${zoom}%` }}>
+                <div className="fluxo-panorama" ref={panorama} style={{ zoom: `${zoom}%` }}
+                  onClick={evento => {
+                    if (detalhes || !(evento.target instanceof Element) || evento.target.closest('[data-disciplina-id]')) return;
+                    definirFoco(null);
+                    definirModo('completo');
+                  }}>
                   <svg className="fluxo-ligacoes" aria-hidden="true" width="100%" height="100%">
                     <defs><marker id={idSeta} viewBox="0 0 10 10" refX="8.3" refY="5" markerUnits="userSpaceOnUse"
                       markerWidth="9" markerHeight="9" orient="auto">
@@ -279,7 +295,10 @@ export function TelaFluxograma() {
                         {itens.map(disciplina => {
                           const ativa = focoValido === disciplina.id_item_matriz;
                           const relacionada = !!caminho?.ids.has(disciplina.id_item_matriz);
-                          return <CartaoDisciplina key={disciplina.id_item_matriz} disciplina={disciplina}
+                          return <CartaoDisciplina key={disciplina.id_item_matriz}
+                            id_item_matriz={disciplina.id_item_matriz} nome={disciplina.nome} codigo={disciplina.codigo}
+                            situacao={disciplina.situacao} requisitos_atendidos={disciplina.requisitos_atendidos}
+                            creditos={disciplina.creditos} min_creditos={disciplina.min_creditos} ofertada={disciplina.ofertada}
                             foco={ativa} relacionado={relacionada} atenuado={!!caminho && !relacionada} aoSelecionar={selecionarCartao} />;
                         })}
                       </div>
@@ -294,6 +313,7 @@ export function TelaFluxograma() {
               estado={estado} aoFechar={fecharDetalhes} />}
           </section>
           <EscolhaOptativas optativas={optativas} disciplinasPorId={porId} resumo={visao.resumo}
+            pendente={pendente && 'optativa_selecionada' in pendente ? pendente : null}
             indisponivel={estado.indisponivel} erro={acaoOptativa ? estado.erroConsulta || estado.erroEscrita : ''}
             recuperar={acaoOptativa && recuperar} consultando={estado.consultando}
             aoSelecionar={(id, selecionada) => {
@@ -302,7 +322,11 @@ export function TelaFluxograma() {
             }} />
         </>
       )}
-      {(estado.escrevendo || (estado.consultando && (!visao || estado.requerConsulta))) && <CarregamentoSobreposto mensagem={estado.escrevendo ? 'Salvando progresso…' : 'Carregando progresso…'} />}
+      {carregando && (
+        <CarregamentoSobreposto mensagem={estado.escrevendo
+          ? (pendente && 'optativa_selecionada' in pendente ? 'Salvando seleção de optativa…' : 'Salvando situação da disciplina…')
+          : (estado.atualizando ? 'Atualizando progresso…' : 'Carregando progresso…')} />
+      )}
     </section>
   );
 }
