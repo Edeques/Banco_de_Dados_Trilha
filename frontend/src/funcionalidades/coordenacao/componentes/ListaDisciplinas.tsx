@@ -48,13 +48,19 @@ export function ListaDisciplinas({ matriz, desabilitado, aoAdicionar, aoEditar, 
                   <strong className="coord-disciplina-codigo">{item.codigo}</strong>
                   <h3>{item.nome}</h3>
                 </div>
-                <p>{item.semestre}º semestre</p>
+                {item.tipo === 'OPTATIVA' && (
+                    <div className="coord-disciplina-etiquetas">
+                    <span className="coord-disciplina-optativa">
+                      Disciplina optativa
+                    </span>
+                    </div>
+                )}
+                <p>{item.semestre}º semestre |
+                  Pré-requisitos: {item.pre_requisitos.map(id => porId.get(id)?.nome ?? 'Disciplina indisponível').join(', ') || 'Nenhum'}
+                </p>
                 {item.min_creditos > 0 && <p className="coord-credito-minimo">
                   {item.min_creditos} créditos mínimos concluídos
                 </p>}
-                <p>
-                  Pré-requisitos: {item.pre_requisitos.map(id => porId.get(id)?.nome ?? 'Disciplina indisponível').join(', ') || 'Nenhum'}
-                </p>
               </div>
               {editavel && <div className="coord-acoes coord-disciplina-acoes">
                 <Botao variante="secundario" disabled={desabilitado} aria-label={`Editar ${item.nome}`}

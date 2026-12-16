@@ -760,23 +760,31 @@
   position: fixed;
   inset: 0;
 
-  width: min(460px, calc(100% - 32px));
+  width: min(92vw, 460px);
   max-width: none;
   max-height: calc(100dvh - 32px);
 
   margin: auto;
-  padding: 0;
+  padding: 24px 28px;
 
   overflow: auto;
 
   border: 1px solid var(--cor-borda);
-  border-radius: 12px;
+  border-radius: 14px;
 
   background: var(--cor-superficie);
   color: var(--cor-texto);
 
   box-shadow:
     0 20px 60px rgba(16, 49, 29, 0.2);
+}
+.dialogo-trilha h2 {
+  margin-bottom: 12px;     /* distância entre "Descartar alterações?" e o texto */
+}
+
+.dialogo-trilha p {
+  margin-bottom: 24px;     /* distância entre o texto e os botões */
+  line-height: 1.5;
 }
 
 
@@ -811,7 +819,7 @@
   align-items: center;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 12px;
 
   margin-top: 6px;
 }
