@@ -19,6 +19,7 @@ interface Propriedades {
   ocupado: boolean;
   bloqueado: boolean;
   somenteConsulta?: boolean;
+  motivoConsulta?: string;
   ref?: Ref<EstadoEdicao>;
   aoSalvar: (dados: DadosCriacaoMatriz) => void;
 }
@@ -35,7 +36,7 @@ function camposIniciais(matriz?: DadosMatriz) {
   return { titulo: matriz?.titulo ?? '', ano: String(matriz?.ano ?? ''), meta: String(matriz?.qtd_optativas_necessarias ?? 0) };
 }
 
-export function FormularioMatriz({ matriz, modelos, ocupado, bloqueado, somenteConsulta, ref, aoSalvar }: Propriedades) {
+export function FormularioMatriz({ matriz, modelos, ocupado, bloqueado, somenteConsulta, motivoConsulta, ref, aoSalvar }: Propriedades) {
   const formulario = useRef<HTMLFormElement>(null);
   const validacao = useValidacaoFormulario(mensagensNumericas);
   const [confirmados, definirConfirmados] = useState(() => camposIniciais(matriz));
@@ -47,6 +48,9 @@ export function FormularioMatriz({ matriz, modelos, ocupado, bloqueado, somenteC
   const identidade = obterIdentidadeSessao();
   const resultado = consulta?.origem === origem ? consulta : undefined;
   const modelo = resultado && 'matriz' in resultado ? resultado.matriz : undefined;
+  const disciplinasPorId = useMemo(
+    () => new Map(modelo?.disciplinas.map(item => [item.id_item_matriz, item]) ?? []), [modelo],
+  );
   const incluidas = useMemo(
     () => modelo ? completarPreRequisitos(modelo.disciplinas, escolhidas) : null,
     [modelo, escolhidas],
@@ -111,9 +115,16 @@ export function FormularioMatriz({ matriz, modelos, ocupado, bloqueado, somenteC
 
   if (somenteConsulta && matriz) {
     return <div className="coord-campos coord-campos-matriz">
-      <CampoFlutuante id="matriz-titulo" rotulo="Nome" value={matriz.titulo} readOnly />
-      <CampoFlutuante id="matriz-ano" rotulo="Ano" type="number" value={matriz.ano} readOnly />
-      <CampoFlutuante id="matriz-meta" rotulo="Meta de optativas" type="number" value={matriz.qtd_optativas_necessarias} readOnly />
+      {([
+        { id: 'matriz-titulo', rotulo: 'Nome', value: matriz.titulo },
+        { id: 'matriz-ano', rotulo: 'Ano', type: 'number', value: matriz.ano },
+        { id: 'matriz-meta', rotulo: 'Meta de optativas', type: 'number', value: matriz.qtd_optativas_necessarias },
+      ]).map(campo => <div className="coord-campo-protegido" key={campo.id}>
+        <CampoFlutuante {...campo} readOnly tabIndex={-1} aria-describedby={`${campo.id}-motivo`} />
+        <span id={`${campo.id}-motivo`} className="coord-motivo-protecao" role="tooltip">
+          {motivoConsulta || 'Edição indisponível.'}
+        </span>
+      </div>)}
     </div>;
   }
 
@@ -206,11 +217,19 @@ export function FormularioMatriz({ matriz, modelos, ocupado, bloqueado, somenteC
               <summary>Conferir disciplinas que serão incluídas <strong>{incluidas.size}</strong></summary>
               {incluidas.size === 0 ? <p>Nenhuma disciplina selecionada.</p> : <ul>
                 {modelo.disciplinas.filter(item => incluidas.has(item.id_item_matriz)).map(item => (
-                  <li key={item.id_item_matriz}>
-                    <span className="coord-revisao-disciplina"><span><strong>{item.codigo}</strong> · {item.nome}</span>
+                  <li className="coord-disciplina" key={item.id_item_matriz}>
+                    <div>
+                      <div className="coord-disciplina-titulo">
+                        <strong className="coord-disciplina-codigo">{item.codigo}</strong><h3>{item.nome}</h3>
+                      </div>
+                      <p>{item.semestre}º semestre</p>
+                      {item.min_creditos > 0 && <p className="coord-credito-minimo">{item.min_creditos} créditos mínimos concluídos</p>}
+                      <p>Pré-requisitos: {item.pre_requisitos.map(id => disciplinasPorId.get(id)?.nome ?? 'Disciplina indisponível').join(', ') || 'Nenhum'}</p>
+                    </div>
+                    <div className="coord-revisao-disciplina">
                       {item.tipo === 'OPTATIVA' && <span className="coord-requisito-tipo">{rotuloTipoDisciplina(item.tipo)}</span>}
-                    </span>
-                    {!escolhidas.has(item.id_item_matriz) && <em>Incluída por pré-requisito</em>}
+                      {!escolhidas.has(item.id_item_matriz) && <em>Incluída por pré-requisito</em>}
+                    </div>
                   </li>
                 ))}
               </ul>}
@@ -219,7 +238,7 @@ export function FormularioMatriz({ matriz, modelos, ocupado, bloqueado, somenteC
       </section>}
       <AvisoAcesso id="coord-erro-campo" mensagem={validacao.erro} />
       {!bloqueado && <div className="coord-acoes">
-        <Botao type="submit" disabled={ocupado || modeloImpedido}>
+        <Botao className="coord-acao-primaria" type="submit" disabled={ocupado || modeloImpedido}>
           {matriz ? 'Salvar alterações' : 'Criar matriz'}
         </Botao>
       </div>}

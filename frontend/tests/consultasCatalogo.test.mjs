@@ -225,14 +225,13 @@ const detalhe = {
   semestres: [{ ...semestre, disciplinas: [disciplina] }],
 };
 
-test('criação de semestre, inclusão e ordenação usam o detalhe confirmado sem GET', async contexto => {
+test('escritas do editor usam o detalhe confirmado sem GET', async contexto => {
   const chamadas = [];
   const entrar = preparar(contexto, (url, opcoes) => {
     chamadas.push([opcoes.method, url]);
-    return json({
-      ...(url.includes('disciplinas/') ? disciplina : semestre),
-      planejamento_atualizado: detalhe,
-    });
+    const planejamento_atualizado = detalhe;
+    if (opcoes.method === 'DELETE') return json({ planejamento_atualizado });
+    return json({ ...(url.includes('disciplinas/') ? disciplina : semestre), planejamento_atualizado });
   });
 
   await entrar();
@@ -240,6 +239,9 @@ test('criação de semestre, inclusão e ordenação usam o detalhe confirmado s
     () => planejamentos.criarSemestre(10, { nome: 'Teste', ordem: 2 }),
     () => planejamentos.adicionarItemPlanejamento(10, { id_item_matriz: 41, id_semestre_planejamento: 5 }),
     () => planejamentos.reordenarItensSemestre(10, 5, { itens: [23] }),
+    () => planejamentos.movimentarItemPlanejamento(10, 23, { id_semestre_planejamento: 6 }),
+    () => planejamentos.excluirItemPlanejamento(10, 23),
+    () => planejamentos.excluirSemestre(10, 5),
   ];
   for (const escrever of operacoes) {
     assert.deepEqual(await planejamentos.obterPlanejamentoAposEscrita(plano, await escrever()), detalhe);
@@ -248,6 +250,9 @@ test('criação de semestre, inclusão e ordenação usam o detalhe confirmado s
     ['POST', `${rotaPlano}semestres/?incluir_planejamento=1`],
     ['POST', `${rotaPlano}disciplinas/?incluir_planejamento=1`],
     ['PUT', `${rotaPlano}semestres/5/ordenacao/?incluir_planejamento=1`],
+    ['PATCH', `${rotaPlano}disciplinas/23/?incluir_planejamento=1`],
+    ['DELETE', `${rotaPlano}disciplinas/23/?incluir_planejamento=1`],
+    ['DELETE', `${rotaPlano}semestres/5/?incluir_planejamento=1`],
   ]);
 });
 

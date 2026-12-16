@@ -30,7 +30,7 @@ export function ListaDisciplinas({ matriz, desabilitado, aoAdicionar, aoEditar, 
             {' · '}<strong>{optativas}</strong> {optativas === 1 ? 'optativa' : 'optativas'}
           </p>
         </div>
-        {editavel && <Botao disabled={desabilitado} onClick={aoAdicionar}>+ Adicionar disciplina</Botao>}
+        {editavel && <Botao className="coord-acao-primaria" disabled={desabilitado} onClick={aoAdicionar}>+ Adicionar disciplina</Botao>}
       </header>
       <div className="painel-trilha__conteudo coord-corpo">
         <div className="coord-busca">

@@ -1,17 +1,19 @@
 from collections import defaultdict
 
 from django.db import transaction
+from django.db.models import FilteredRelation, Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import APIException, ValidationError
 
 from apps.matrizes.models import MatrizDisciplina, PreRequisito
 from apps.matrizes.serializers import MatrizSerializer
-from apps.ofertas.servicos import OfertaPublicada, consultar_ofertas
+from apps.ofertas.servicos import OfertaPublicada, consultar_ofertas, sincronizar_ofertas
 from apps.usuarios.models import Aluno
 from apps.usuarios.vinculo_academico import bloquear_aluno_do_curso
 
 from .models import Progresso, Situacao
-from .regras_academicas import avaliar_requisitos, impedimento_transicao, resumir_progresso
+from .regras_academicas import avaliar_requisitos, impedimento_transicao, resumir_progresso, total_creditos_concluidos
 
 
 class ItemForaDaMatrizAtiva(APIException):
@@ -20,25 +22,26 @@ class ItemForaDaMatrizAtiva(APIException):
 
 
 class VisaoProgresso:
-    def __init__(self, aluno, matriz, bloqueado, ofertadas=None, oferta_encerramento=None):
+    def __init__(self, aluno, matriz, bloqueado, ofertadas=None, oferta_encerramento=None, *, para_matricula=False):
         self.matriz = matriz
         self.bloqueado = bloqueado
         self.ofertadas = ofertadas or set()
         self.oferta_encerramento = oferta_encerramento
-        self.itens = list(
-            MatrizDisciplina.objects.filter(id_matriz=matriz)
-            .select_related('id_disciplina').order_by('semestre', 'id_disciplina__codigo', 'pk')
-        )
+        # A restrição uq_progresso garante no máximo um registro por item e aluno.
+        itens = MatrizDisciplina.objects.filter(id_matriz=matriz).annotate(
+            registro_aluno=FilteredRelation('progresso', condition=Q(progresso__id_aluno_id=aluno.pk)),
+        ).select_related('registro_aluno')
+        if not para_matricula:
+            itens = itens.select_related('id_disciplina').order_by('semestre', 'id_disciplina__codigo', 'pk')
+        self.itens = list(itens)
         self.por_id = {item.pk: item for item in self.itens}
         self.requisitos = defaultdict(list)
         for dependente, requisito in PreRequisito.objects.filter(
             id_item_dependente__id_matriz=matriz
         ).order_by('id_item_requisito_id').values_list('id_item_dependente_id', 'id_item_requisito_id'):
             self.requisitos[dependente].append(requisito)
-        self.registros = {
-            registro.id_item_matriz_id: registro for registro in
-            Progresso.objects.filter(id_aluno=aluno, id_item_matriz__id_matriz=matriz)
-        }
+        # O ORM só define o alias do JOIN quando o aluno já possui progresso no item.
+        self.registros = {item.pk: item.registro_aluno for item in self.itens if hasattr(item, 'registro_aluno')}
         self.situacoes = {
             pk: self.registros[pk].situacao if pk in self.registros else Situacao.A_CURSAR
             for pk in self.por_id
@@ -49,6 +52,18 @@ class VisaoProgresso:
         return item.tipo == 'OPTATIVA' and bool(registro and (
             registro.optativa_selecionada or registro.situacao in (Situacao.CURSADA, Situacao.CURSANDO)
         ))
+
+    def dados_matricula(self):
+        cursadas = {pk for pk, situacao in self.situacoes.items() if situacao == Situacao.CURSADA}
+        creditos = total_creditos_concluidos(self.itens, cursadas)
+        return {
+            item.id_disciplina_id: {
+                'id_item_matriz': item.pk, 'situacao': self.situacoes[item.pk],
+                'requisitos_atendidos': avaliar_requisitos(item, self.requisitos[item.pk], cursadas, creditos).atendidos,
+                'tipo': item.tipo, 'semestre': item.semestre, 'creditos': item.creditos,
+            }
+            for item in self.itens if self.situacoes[item.pk] == Situacao.A_CURSAR
+        }
 
     def representar(self):
         cursadas = {pk for pk, situacao in self.situacoes.items() if situacao == Situacao.CURSADA}
@@ -103,10 +118,24 @@ def consultar_progresso(usuario):
     return VisaoProgresso(aluno, aluno.id_matriz_ativa, bloqueado, ofertadas, prazo).representar()
 
 
-@transaction.atomic
 def atualizar_progresso(usuario, id_item_matriz, *, situacao=None, optativa_selecionada=None):
+    try:
+        with transaction.atomic():
+            visao = _atualizar_registro(usuario, id_item_matriz, situacao, optativa_selecionada)
+    except (APIException, Http404):
+        # A rejeição reverte a escrita do aluno, mas uma transição de oferta vencida é independente.
+        sincronizar_ofertas(usuario.id_curso_id)
+        raise
+    return visao.representar()
+
+
+def _atualizar_registro(usuario, id_item_matriz, situacao, optativa_selecionada):
     aluno = bloquear_aluno_do_curso(usuario)
     bloqueado, ofertadas, prazo = _situacao_oferta(usuario.id_curso_id)
+    if situacao is not None and bloqueado:
+        if not MatrizDisciplina.objects.filter(pk=id_item_matriz, id_matriz_id=aluno.id_matriz_ativa_id).exists():
+            raise ItemForaDaMatrizAtiva()
+        raise OfertaPublicada({'situacao': 'Há uma oferta publicada neste curso. A situação está bloqueada.'})
     visao = VisaoProgresso(aluno, aluno.id_matriz_ativa, bloqueado, ofertadas, prazo)
     item = visao.por_id.get(id_item_matriz)
     if item is None:
@@ -116,8 +145,6 @@ def atualizar_progresso(usuario, id_item_matriz, *, situacao=None, optativa_sele
     selecao_anterior = visao.selecionada(item)
     selecionada = selecao_anterior
     if situacao is not None:
-        if bloqueado:
-            raise OfertaPublicada({'situacao': 'Há uma oferta publicada neste curso. A situação está bloqueada.'})
         impedimento = impedimento_transicao(item, situacao, visao.itens, visao.requisitos, visao.situacoes)
         if impedimento:
             raise ValidationError({'situacao': impedimento})
@@ -138,4 +165,4 @@ def atualizar_progresso(usuario, id_item_matriz, *, situacao=None, optativa_sele
         registro.save()
         visao.registros[item.pk] = registro
         visao.situacoes[item.pk] = situacao
-    return visao.representar()
+    return visao

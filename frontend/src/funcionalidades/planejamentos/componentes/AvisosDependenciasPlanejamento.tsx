@@ -64,7 +64,9 @@ function criarAvisosDependencias({
       if (simulacao.deficit_creditos > 0) {
         avisos.push({
           chave: `${item.id_item_planejamento}-creditos`,
-          mensagem: `${nomeDisciplina} exige no mínimo ${simulacao.min_creditos} créditos concluídos; há ${simulacao.creditos_disponiveis} disponíveis no início deste semestre (faltam ${simulacao.deficit_creditos}).`,
+          mensagem: simulacao.deficit_creditos === 1
+            ? `Falta 1 crédito concluído para cursar ${nomeDisciplina}.`
+            : `Faltam ${simulacao.deficit_creditos} créditos concluídos para cursar ${nomeDisciplina}.`,
         });
       }
     }

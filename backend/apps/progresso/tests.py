@@ -261,3 +261,18 @@ class ProgressoAPITest(APITestCase):
                 self.assertFalse(self.client.get(self.rota).data['bloqueado_por_oferta'])
                 self.assertEqual(self.situacao(self.base, 'CURSADA').status_code, 200)
         self.assertEqual(self.trocar(self.nova).status_code, 200)
+
+    def test_patch_aplica_transicao_da_oferta_sem_consulta_previa_redundante(self):
+        oferta = Oferta.objects.create(
+            id_curso=self.curso, id_criador=self.coordenador, semestre_letivo='2026.2', status='PUBLICADA',
+            data_encerramento=timezone.now() - timedelta(seconds=1),
+        )
+        with CaptureQueriesContext(connection) as consultas:
+            resposta = self.situacao(self.base, 'CURSADA')
+
+        self.assertEqual(resposta.status_code, 200, resposta.data)
+        self.assertFalse(resposta.data['bloqueado_por_oferta'])
+        oferta.refresh_from_db()
+        self.assertEqual(oferta.status, 'ENCERRADA')
+        sql_oferta = [consulta['sql'] for consulta in consultas if '"oferta"' in consulta['sql']]
+        self.assertEqual(len(sql_oferta), 2)

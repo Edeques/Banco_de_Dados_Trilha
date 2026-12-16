@@ -8,10 +8,6 @@ import './styles/global.css';
 import './styles/componentes.css';
 import './styles/autenticacao.css';
 import './styles/area-autenticada.css';
-import './styles/perfil.css';
-import './styles/coordenacao.css';
-import './styles/fluxograma.css';
-import './styles/ofertas.css';
 
 
 const elemento = document.getElementById('root');

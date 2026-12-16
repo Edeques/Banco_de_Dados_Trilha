@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import test from 'node:test';
 import {
   aplicarMascaraDataCivil,
@@ -10,6 +11,21 @@ import {
   obterHorarioUece,
   validarDadosOferta,
 } from '../src/funcionalidades/ofertas/regrasOfertas.ts';
+
+const src = new URL('../src/', import.meta.url);
+const registro = registerHooks({
+  resolve(especificador, contexto, proximo) {
+    if (contexto.parentURL?.startsWith(src.href) && especificador.startsWith('.') && !especificador.endsWith('.ts')) {
+      return proximo(`${especificador}.ts`, contexto);
+    }
+    return proximo(especificador, contexto);
+  },
+});
+const [sessao, ofertas, progresso] = await Promise.all([
+  import('../src/funcionalidades/autenticacao/sessao.ts'),
+  import('../src/funcionalidades/ofertas/repositorioOfertas.ts'),
+  import('../src/funcionalidades/progresso/servicos/repositorioProgresso.ts'),
+]).finally(() => registro.deregister());
 
 const encontro = (horario_inicio, horario_fim, dia_semana = 1) => ({ dia_semana, horario_inicio, horario_fim });
 const item = (...encontros) => ({ id_disciplina: 1, encontros });
@@ -125,4 +141,112 @@ test('máscara e conversão da data civil usam DD/MM/AAAA sem deslocamento de fu
   assert.equal(dataCivilParaIso('20/12/27'), null);
   assert.equal(isoParaDataCivil('2027-12-20'), '20/12/2027');
   assert.equal(isoParaDataCivil(null), '');
+});
+
+const rotaOfertas = '/api/v1/ofertas/';
+const coordenador = { papel: 'COORDENADOR', id_curso: 21, id_usuario: 1 };
+const aluno = { papel: 'ALUNO', id_curso: 21, id_usuario: 2, id_matriz_ativa: 10 };
+const sinal = () => new AbortController().signal;
+const inicio = '2080-05-10T03:00:00Z';
+const fim = '2080-05-11T03:00:00Z';
+const oferta = (status, propriedades) => ({
+  id_oferta: 7, id_curso: 21, status, data_publicacao: inicio, data_encerramento: fim,
+  disciplinas: [], ...propriedades,
+});
+
+async function prepararOfertas(contexto, perfil, responder) {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+  Object.defineProperty(globalThis, 'sessionStorage', {
+    configurable: true, value: { setItem() {}, removeItem() {} },
+  });
+  sessao.sair();
+  contexto.after(() => {
+    sessao.sair();
+    if (original) Object.defineProperty(globalThis, 'sessionStorage', original);
+    else delete globalThis.sessionStorage;
+  });
+  contexto.mock.method(globalThis, 'fetch', (url, opcoes) => url === '/api/v1/auth/login/'
+    ? Response.json({ access: 'simulado', refresh: 'simulado', perfil })
+    : responder(url, opcoes));
+  await sessao.entrar({ email: 'teste@example.invalid', senha: 'simulada' });
+}
+
+test('coordenação expõe cache fresco, revalida transição e invalida a lista após cancelamento', async contexto => {
+  let agora = Date.parse(inicio) - 500;
+  contexto.mock.method(Date, 'now', () => agora);
+  let status = 'AGENDADA';
+  const chamadas = [];
+  await prepararOfertas(contexto, coordenador, (url, opcoes) => {
+    chamadas.push([opcoes.method, url]);
+    if (opcoes.method === 'POST') {
+      status = 'CANCELADA';
+      return Response.json(oferta(status, { revisao: 'cancelada' }));
+    }
+    return Response.json({ resultados: [oferta(status, { revisao: status })] });
+  });
+
+  const agendadas = await ofertas.listarOfertasGestao(sinal());
+  assert.equal(ofertas.obterOfertasGestaoEmCache(), agendadas);
+  agora += 500;
+  status = 'PUBLICADA';
+  assert.equal(ofertas.obterOfertasGestaoEmCache(), null);
+  const [publicadas] = await Promise.all([ofertas.listarOfertasGestao(sinal()), ofertas.listarOfertasGestao(sinal(), true)]);
+  assert.equal(publicadas[0].status, 'PUBLICADA');
+  await ofertas.mudarSituacaoOferta(publicadas[0], 'cancelamento');
+  assert.equal(ofertas.obterOfertasGestaoEmCache(), null);
+  assert.deepEqual(chamadas, [['GET', rotaOfertas], ['GET', rotaOfertas], ['POST', `${rotaOfertas}7/cancelamento/`]]);
+});
+
+test('matrícula revalida oferta cancelada mesmo com cache fresco e descarta resultado de outra matriz', async contexto => {
+  const agora = Date.parse(inicio);
+  contexto.mock.method(Date, 'now', () => agora);
+  let resultados = [oferta('PUBLICADA', { id_matriz_ativa: 10 })];
+  let consultas = 0;
+  let pendente;
+  await prepararOfertas(contexto, aluno, url => {
+    assert.equal(url, rotaOfertas);
+    consultas++;
+    return pendente ?? Response.json({ resultados });
+  });
+  const publicadas = await ofertas.listarOfertasAluno(sinal());
+  assert.equal(ofertas.obterOfertasAlunoEmCache(), publicadas);
+  resultados = [];
+  assert.deepEqual(await ofertas.listarOfertasAluno(sinal(), true), []);
+  assert.equal(consultas, 2);
+
+  const resposta = Promise.withResolvers();
+  pendente = resposta.promise;
+  const anterior = ofertas.listarOfertasAluno(sinal(), true);
+  await Promise.resolve();
+  sessao.confirmarPerfilAluno(sessao.obterContextoAcademico(), { ...aluno, id_matriz_ativa: 11 });
+  assert.equal(ofertas.obterOfertasAlunoEmCache(), null);
+  resposta.resolve(Response.json({ resultados: [oferta('PUBLICADA', { id_matriz_ativa: 10 })] }));
+  await assert.rejects(anterior, { name: 'AbortError' });
+  assert.equal(ofertas.obterOfertasAlunoEmCache(), null);
+});
+
+test('matrícula ignora o cache após mudança acadêmica confirmada ou fim do período', async contexto => {
+  let agora = Date.parse(inicio);
+  contexto.mock.method(Date, 'now', () => agora);
+  let consultas = 0;
+  await prepararOfertas(contexto, aluno, url => {
+    if (url === '/api/v1/me/progresso/') return Response.json({
+      matriz: { id_matriz: 10, titulo: 'Matriz simulada' }, disciplinas: [],
+      resumo: { percentual: 0, creditos_concluidos: 0, horas_cumpridas: 0 }, bloqueado_por_oferta: false,
+    });
+    assert.equal(url, rotaOfertas);
+    consultas++;
+    return Response.json({ resultados: [oferta('PUBLICADA', { id_matriz_ativa: 10 })] });
+  });
+  await ofertas.listarOfertasAluno(sinal());
+  assert.equal(ofertas.obterOfertasAlunoEmCache()[0].status, 'PUBLICADA');
+  await progresso.consultarProgresso();
+  assert.equal(ofertas.obterOfertasAlunoEmCache(), null);
+  await ofertas.listarOfertasAluno(sinal());
+  assert.equal(consultas, 2);
+  assert.equal(ofertas.obterOfertasAlunoEmCache()[0].status, 'PUBLICADA');
+  agora = Date.parse(fim) - 100;
+  await ofertas.listarOfertasAluno(sinal(), true);
+  agora += 100;
+  assert.equal(ofertas.obterOfertasAlunoEmCache(), null);
 });

@@ -37,7 +37,7 @@ export function ListaMatrizes({
                     <small className="no-wrap">{item.qtd_alunos} {item.qtd_alunos === 1 ? 'aluno vinculado' : 'alunos vinculados'}</small>
                   </span>
                 </button>
-                <div className="coord-matriz-acoes">
+                {item.status !== 'ARQUIVADA' && <div className="coord-matriz-acoes">
                   {item.status === 'RASCUNHO' && <Botao className="coord-vigencia"
                     disabled={desabilitado} onClick={() => aoPedirVigencia(item)}>Tornar vigente</Botao>}
                   <Botao variante="destrutivo" className="coord-excluir-matriz" disabled={desabilitado}
@@ -48,7 +48,7 @@ export function ListaMatrizes({
                       <path d="M3 6h18M8 6V4h8v2m3 0-1 15H6L5 6m5 4v7m4-7v7" />
                     </svg>
                   </Botao>
-                </div>
+                </div>}
               </article>
             ))}
           </div>

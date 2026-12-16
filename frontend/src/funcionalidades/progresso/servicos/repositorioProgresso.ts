@@ -4,12 +4,17 @@ import {
   confirmarPerfilAluno, observarSessao, obterContextoAcademico, obterEstadoSessao, requisitarAutenticado,
 } from '../../autenticacao/sessao';
 import type { PerfilAluno } from '../../autenticacao/tipos';
-import type { DisciplinaFluxo, SituacaoDisciplina, VisaoProgresso } from '../modelo/tipos';
+import type { SituacaoDisciplina, VisaoProgresso } from '../modelo/tipos';
+
+type AlteracaoDisciplina =
+  | { id: number; situacao: SituacaoDisciplina }
+  | { id: number; optativa_selecionada: boolean };
 
 interface EstadoProgresso {
   visao: VisaoProgresso | null;
   consultando: boolean;
   escrevendo: boolean;
+  pendente: AlteracaoDisciplina | null;
   requerConsulta: boolean;
   erroConsulta: string;
   erroEscrita: string;
@@ -20,7 +25,7 @@ const INTERVALO_EVENTOS_RETORNO_MS = 250;
 type EventoRetorno = 'focus' | 'visibilitychange';
 const cache = new CacheConsultas<VisaoProgresso>({ validadeMs: 30_000, limite: 1 });
 const inicial: EstadoProgresso = {
-  visao: null, consultando: false, escrevendo: false, requerConsulta: false,
+  visao: null, consultando: false, escrevendo: false, pendente: null, requerConsulta: false,
   erroConsulta: '', erroEscrita: '',
 };
 let estado = inicial;
@@ -142,15 +147,19 @@ export function revalidarProgressoAoVoltar(evento: EventoRetorno): Promise<void>
   return consultarProgresso(true);
 }
 
-async function gravar<T>(rota: string, dados: object, confirmar: (resposta: T) => void) {
+async function gravar<T>(
+  rota: string, dados: object, confirmar: (resposta: T) => void, pendente: AlteracaoDisciplina | null = null,
+) {
   const vinculo = obterVinculo();
   if (!vinculo || !estado.visao || estado.consultando || estado.erroConsulta ||
       estado.escrevendo || estado.requerConsulta) return false;
 
   const { contexto } = vinculo;
-  atualizar({ escrevendo: true, erroEscrita: '' });
+  atualizar({ escrevendo: true, pendente, erroEscrita: '' });
   try {
-    const resposta = await requisitarAutenticado<T>(rota, { metodo: 'PATCH', dados });
+    const resposta = await requisitarAutenticado<T>(rota, {
+      metodo: 'PATCH', dados, signal: AbortSignal.timeout(20_000),
+    });
     if (contextoAtual !== contexto) return false;
     confirmar(resposta);
     return true;
@@ -159,40 +168,44 @@ async function gravar<T>(rota: string, dados: object, confirmar: (resposta: T) =
     const incerto = resultadoIncerto(erro);
     const requerConsulta = incerto || (erro instanceof ErroApi && [404, 409].includes(erro.status));
     if (requerConsulta) cache.invalidar(contexto);
+    const disciplina = pendente && estado.visao.disciplinas.find(item => item.id_item_matriz === pendente.id);
+    const mensagem = incerto
+      ? 'Não foi possível confirmar a alteração. Atualize os dados antes de tentar novamente.'
+      : mensagemApi(erro, 'O servidor rejeitou a alteração.');
     atualizar({
       requerConsulta,
-      erroEscrita: incerto
-        ? 'Não foi possível confirmar a alteração. Atualize os dados antes de tentar novamente.'
-        : mensagemApi(erro, 'O servidor rejeitou a alteração.'),
+      erroEscrita: disciplina?.codigo ? `${disciplina.codigo} · ${mensagem}` : mensagem,
     });
     return false;
   } finally {
-    if (contextoAtual === contexto) atualizar({ escrevendo: false });
+    if (contextoAtual === contexto) atualizar({ escrevendo: false, pendente: null });
   }
 }
 
-function gravarProgresso<Campo extends 'situacao' | 'optativa_selecionada'>(
-  rota: string, idItem: number, campo: Campo, valor: DisciplinaFluxo[Campo],
-) {
+function gravarProgresso(rota: string, pendente: AlteracaoDisciplina) {
   const vinculo = obterVinculo();
   if (!vinculo) return Promise.resolve(false);
-  return gravar<VisaoProgresso>(rota, { [campo]: valor }, visao => {
+  const { id, ...dados } = pendente;
+  return gravar<VisaoProgresso>(rota, dados, visao => {
     validarVisao(visao);
-    const disciplina = visao.disciplinas.find(item => item.id_item_matriz === idItem);
-    if (visao.matriz.id_matriz !== vinculo.matriz || disciplina?.[campo] !== valor) {
+    const disciplina = visao.disciplinas.find(item => item.id_item_matriz === id);
+    const confirmado = 'situacao' in pendente
+      ? disciplina?.situacao === pendente.situacao
+      : disciplina?.optativa_selecionada === pendente.optativa_selecionada;
+    if (visao.matriz.id_matriz !== vinculo.matriz || !confirmado) {
       throw new Error('O servidor retornou uma alteração incompatível com a matriz ativa.');
     }
     cache.publicar(vinculo.contexto, visao);
     atualizar({ visao });
-  });
+  }, pendente);
 }
 
 export function alterarSituacao(id: number, situacao: SituacaoDisciplina) {
-  return gravarProgresso(`${ROTA}disciplinas/${id}/`, id, 'situacao', situacao);
+  return gravarProgresso(`${ROTA}disciplinas/${id}/`, { id, situacao });
 }
 
 export function selecionarOptativa(id: number, optativa_selecionada: boolean) {
-  return gravarProgresso(`${ROTA}optativas/${id}/`, id, 'optativa_selecionada', optativa_selecionada);
+  return gravarProgresso(`${ROTA}optativas/${id}/`, { id, optativa_selecionada });
 }
 
 export function trocarMatrizAtiva(idAnterior: number, idNova: number) {
