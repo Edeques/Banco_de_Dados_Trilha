@@ -13,9 +13,12 @@ body {
   min-height: 100vh;
   margin: 0;
 
-  font-family: var(--fonte-principal);
+  font-family: var(--font-ui);
   color: var(--cor-texto);
   background-color: var(--cor-fundo);
+}
+.no-wrap {
+  white-space: nowrap;
 }
 
 #root {

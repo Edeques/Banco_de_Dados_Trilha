@@ -28,18 +28,12 @@ interface PropriedadesCabecalho {
 export function CabecalhoTrilha({
   perfil,
   pagina,
-  nomeCurso,
   aoNavegar,
   aoSair,
 }: PropriedadesCabecalho) {
 
-  const ehAluno = perfil.papel === 'ALUNO';
 
   const paginas = obterPaginas(perfil.papel);
-
-  const saudacao = ehAluno
-    ? `Bem-vindo(a), ${perfil.nome}`
-    : `Bem-vindo(a), coordenador(a), ${perfil.nome}`;
 
 
   return (
@@ -73,16 +67,6 @@ export function CabecalhoTrilha({
         <div className="cabecalho-trilha__acoes">
 
           <div className="cabecalho-trilha__usuario">
-
-            <strong>
-              {saudacao}
-            </strong>
-
-            {!ehAluno && nomeCurso && (
-              <small>
-                {nomeCurso}
-              </small>
-            )}
 
           </div>
 

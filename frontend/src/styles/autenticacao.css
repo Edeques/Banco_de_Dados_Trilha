@@ -17,7 +17,7 @@
 
   overflow: clip;
 
-  background: var(--gradiente-autenticacao);
+  background: var(--login-bg);
 }
 
 
@@ -59,9 +59,9 @@
   border-radius: 50% 50% 0 0 / 35% 35% 0 0;
 
   background: linear-gradient(
-    180deg,
-    rgba(0, 160, 53, 0.2),
-    rgba(0, 91, 39, 0.5)
+          180deg,
+          rgba(0, 160, 53, 0.2) 0%,
+          #C6F5D0 100%
   );
 
   transform: rotate(-3deg);
@@ -179,8 +179,12 @@
 }
 
 .acesso-formulario .campo-flutuante__entrada {
+  width: 100%;
+  max-width: 360px;
   height: 46px;
   padding: 18px 12px 5px;
+  border: 1px solid #C9CECA;
+  border-radius: 10px;
   font-size: 0.875rem;
 }
 
@@ -191,7 +195,8 @@
 .acesso-formulario .campo-flutuante__rotulo {
   left: 12px;
   max-width: calc(100% - 24px);
-  font-size: 0.83rem;
+  font-size: 13.3px;
+  font-weight: 500;
 }
 
 .acesso-formulario .campo-flutuante--senha .campo-flutuante__rotulo {
@@ -427,34 +432,36 @@
 
 /* ==================================================
    TRILHA — PADRONIZAÇÃO VISUAL
-   Login e Cadastro
+   Login e Cadastro (Referência Figma)
    ================================================== */
 
-/* Painel principal */
+/* Card do formulário (420 × 343 px, raio 3 px, padding 20/30/22 px) */
 .acesso-painel {
- padding: 38px clamp(20px, 5vw, 34px);
+  width: min(100%, 420px);
+  min-height: 343px;
+  padding: 20px 30px 22px;
 
-  border: 1px solid rgba(255, 255, 255, 0.75);
-  border-radius: 16px;
+  border: 0;
+  border-radius: 3px;
 
-  background: var(--cor-superficie);
+  background: #FFFFFF;
 
   box-shadow:
-    0 20px 55px rgba(0, 55, 22, 0.14),
-    0 4px 12px rgba(0, 55, 22, 0.06);
+          0 20px 55px rgba(0, 55, 22, 0.14),
+          0 4px 12px rgba(0, 55, 22, 0.06);
 }
 
-/* Identidade Trilha */
+/* 18 px entre a marca e o formulário */
 .acesso-marca {
-  gap: 12px;
-  margin-bottom: 26px;
+  gap: 11px;
+  margin-bottom: 18px;
 }
 
 .acesso-marca__simbolo {
-  flex-basis: 46px;
-  width: 46px;
-  height: 46px;
-  border-radius: 12px;
+  flex-basis: 43px;
+  width: 43px;
+  height: 43px;
+  border-radius: 10px;
 }
 
 .acesso-marca__identidade h1 {
@@ -462,14 +469,13 @@
   letter-spacing: -0.055em;
 }
 
-/* Formulário de login */
+/* 12 px entre os itens principais do formulário */
 .acesso-formulario--login {
-  gap: 16px;
+  gap: 12px;
 }
 
-/* Formulário de cadastro */
 .acesso-formulario--cadastro {
-  gap: 14px;
+  gap: 12px;
 }
 
 .acesso-titulo-formulario {
@@ -478,28 +484,40 @@
   letter-spacing: -0.025em;
 }
 
-/* Campos de entrada */
+/* Campos de entrada (360 × 46 px, raio 10 px, borda #C9CECA) */
 .acesso-formulario .campo-flutuante__entrada,
 .acesso-formulario .seletor-opcoes__controle {
-  min-height: 50px;
+  width: 100%;
+  max-width: 360px;
+  height: 46px;
+  min-height: 46px;
+  border: 1px solid #C9CECA;
   border-radius: 10px;
   transition:
-    border-color 180ms ease,
-    box-shadow 180ms ease,
-    background-color 180ms ease;
+          border-color 180ms ease,
+          box-shadow 180ms ease,
+          background-color 180ms ease;
 }
 
-/* Botões */
+/* Botões (44 px de altura, raio externo 9 px, fundo #174D29, texto branco 14 px / 700) */
 .botao.botao-acesso {
-  min-height: 48px;
-  border-radius: 10px;
+  height: 44px;
+  min-height: 44px;
+  border-radius: 9px;
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 700;
   box-shadow: 0 5px 14px
-    color-mix(in srgb, var(--cor-primaria) 20%, transparent);
+  color-mix(in srgb, var(--cor-primaria) 20%, transparent);
 }
 
 .botao-acesso__interior {
-  min-height: 42px;
-  border-radius: 7px;
+  min-height: 38px;
+  border-radius: 6px;
+  background-color: #174D29;
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 700;
 }
 
 /* Alternância entre login e cadastro */
@@ -509,30 +527,10 @@
   gap: 10px;
 }
 
-/* Melhor comportamento em telas pequenas */
-@media (max-width: 560px) {
-  .tela-acesso {
-    align-items: center;
-    padding: 20px 14px;
-    overflow-y: auto;
-  }
-
+/* Responsividade em telas muito estreitas */
+@media (max-width: 440px) {
   .acesso-painel {
-    width: 100%;
-    padding: 26px 20px;
-    border-radius: 14px;
-  }
-
-  .acesso-marca {
-    margin-bottom: 22px;
-  }
-}
-
-/* Acessibilidade */
-@media (prefers-reduced-motion: reduce) {
-  .acesso-formulario .campo-flutuante__entrada,
-  .acesso-formulario .seletor-opcoes__controle {
-    transition: none;
+    padding: 20px 18px 22px;
   }
 }
 

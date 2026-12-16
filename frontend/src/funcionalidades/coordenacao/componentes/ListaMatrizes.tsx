@@ -33,8 +33,8 @@ export function ListaMatrizes({
                   </span>
                   <small>{item.ano}</small>
                   <span className="coord-cartao-contagens">
-                    <small>{item.qtd_disciplinas} {item.qtd_disciplinas === 1 ? 'disciplina' : 'disciplinas'}</small>
-                    <small>{item.qtd_alunos} {item.qtd_alunos === 1 ? 'aluno vinculado' : 'alunos vinculados'}</small>
+                    <small className="no-wrap">{item.qtd_disciplinas} {item.qtd_disciplinas === 1 ? 'disciplina' : 'disciplinas'}</small>
+                    <small className="no-wrap">{item.qtd_alunos} {item.qtd_alunos === 1 ? 'aluno vinculado' : 'alunos vinculados'}</small>
                   </span>
                 </button>
                 <div className="coord-matriz-acoes">

@@ -5,6 +5,17 @@
   --cor-primaria-escura: #174d29;
   --cor-destaque: #4bbcc2;
 
+  /* Fonte Reboto */
+  --font-ui: "Roboto", Arial, sans-serif;
+
+  --header-bg: linear-gradient(105deg, #1AA33B 0%, #29AE4E 43%, #3FAF39 100%);
+  --login-bg: linear-gradient(135deg, #193E2B 0%, #2EC45A 48%, #000000 100%);
+
+  --matrizes-divider: #C4D4C9;
+  --matrix-card-bg: #FFFFFF;
+  --matrix-card-border: #D2E2D5;
+  --matrix-card-footer-border: #E5EDE6;
+
   /* Superfícies */
   --cor-fundo: #f0f1f0;
   --cor-superficie: #ffffff;
